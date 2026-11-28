@@ -22,7 +22,9 @@ func _run() -> void:
     var buildings: Array = [{"id":"home-1","type":"habitat","angle":World.tile_to_angle(-8.0),"width_tiles":5.0,"workers":0,"operational":true}]
     var citizens: Array = [{"id":"citizen-1","home_id":"home-1","job_building_id":"","position_angle":World.CITY_CENTER_ANGLE}]
     var catalog := {"habitat":{"width_tiles":5.0}}
-    view.set_world(buildings, citizens, catalog, 0.25)
+    var sample_cells: Array = [{"sector":-8,"depth":1,"excavated":true,"deposit_resource":"","deposit_remaining":0.0}]
+    view.set_world(buildings, citizens, catalog, 0.25, sample_cells)
+    _check(view.get_underground_cell_count() == 1, "world view consumes underground cell read models without owning terrain state")
     _check(view.get_presentation_context() == 0, "new world view begins in city context")
     view.begin_placement("habitat")
     _check(view.is_placing(), "touch placement mode can be entered")

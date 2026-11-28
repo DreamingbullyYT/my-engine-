@@ -162,4 +162,19 @@ A feature/module is acceptable when:
 - another module can be changed without rewriting the feature's internals;
 - code-map and PMCS references can locate its entry points.
 
-These are intended architecture rules. They do not imply that any listed module or source file already exists.
+These are intended architecture rules; they do not imply that every catalogued module exists. Current source modules and verification evidence are listed in CURRENT_STATE.md.
+
+## Current post-reset source modules
+- `world`: shared radial home-body geometry (50,000 simulation-unit radius, 12-unit arc tiles).
+- `colony`: initial city economy, citizens, building catalogue, services, research, policies, tutorial, saves and reports.
+- `mining`: deterministic finite surface-sector deposits; surface slice CI verified.
+- `terrain`: initial persistent underground sector/depth cells, shaft entrances and connected excavation; the current integration is awaiting CI validation.
+- `rendering` / `ui`: side-on city presentation, inspectors and contextual UI adapter with a reserved future `SPACE_CONTEXT` state.
+These notes are not a City Completion Gate declaration. See CURRENT_STATE.md and CITY_PHASE.md.
+
+
+## Current implemented source modules after D-026 reset
+
+The catalog above remains the architecture authority; modules below now have initial source after the reset. Implementation evidence is tracked in CURRENT_STATE.md.
+- `terrain`: initial `UndergroundGrid` cell topology, shaft entrances, connected excavation, finite cell deposits and snapshot contract. See `modules/terrain.md`; latest integration CI pending.
+- `mining`: deterministic finite surface deposits; the surface slice is CI verified. See `modules/mining.md`.

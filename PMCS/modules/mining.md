@@ -1,35 +1,43 @@
-# Mining and surface deposits — initial finite extraction module
+# Mining and finite deposits
 
-Status: initial source checkpoint; CI validation pending. Design authority: PMCS/DECISIONS.md (D-017–D-019), PMCS/CITY_PHASE.md and PMCS/MODULES.md (D-022/D-024).
+Status: **Surface deposits CI VERIFIED** (run 46189214609). Underground cell deposits are integrated with the terrain domain, but the latest underground integration is pending CI validation. Design authority: D-017–D-020, D-022, D-024; see PMCS/DECISIONS.md, PMCS/CITY_PHASE.md and PMCS/MODULES.md.
 
 ## Ownership
-- mining/surface_deposit_system.gd: authoritative surface-sector deposit quantities, deterministic initial generation, extraction, exhaustion, return of un-stored extraction and versioned persistence.
-- colony/production_system.gd: asks mining for the exact raw material needed by a recipe; it does not own geology.
-- colony/data/recipes.json: declares resource ID and units/day to extract for timber, stone and ore.
-- world/home_world_definition.gd: shared surface coordinate/sector mapping; mining uses this definition rather than creating duplicate geometry constants.
+- `mining/surface_deposit_system.gd`: authoritative surface-sector deposits for timber, stone and ore.
+- `terrain/underground_grid.gd`: authoritative underground cell identity and underground ore/stone/metal deposits. It owns cell-level quantities; it does not own general colony inventories.
+- `colony/production_system.gd`: requests surface extraction for recipes and deposits accepted outputs to a connected colony district.
+- Future deep-mine facilities must use the terrain cell extraction contract and explicitly deposit into the owning colony district through production/logistics; no automatic resource teleportation is permitted.
+- `world/home_world_definition.gd`: shared radial geometry, radius and coordinate conversion. Surface and underground domains derive their coordinates from this shared definition.
 
-## Current behavior
-- Surface sectors use integer tile coordinates derived from the planet's radial coordinate model and wrap around the full circumference.
-- Deposit quantities are generated lazily and deterministically from the world seed, sector ID and independent resource channels. The same seed/sector always produces the same deposit before depletion.
-- Timber represents a finite harvestable surface vegetation patch; stone and ore represent finite geological deposits. A sector may have more than one resource.
-- Extraction is capped at the real remaining quantity. Depleted deposits report zero and cannot produce additional stock.
-- Un-stored outputs are returned to the deposit so full warehouses do not destroy extracted natural resources.
-- Known sectors and remaining quantities are part of save schema 4. Older saves migrate with their saved world seed and lazily reconstruct undiscovered deposits deterministically.
+## Surface deposits — verified behavior
+- Surface sectors use integer tile coordinates derived from the radial home-world model and wrap around the circumference.
+- Deposit quantities are generated lazily and deterministically from the world seed, sector ID and independent resource channels.
+- Timber represents a finite harvestable vegetation patch; stone and ore are finite geological deposits. A sector may contain more than one resource or none.
+- Extraction is capped at the remaining local amount. An exhausted deposit cannot produce more.
+- If the output store is full, any extracted quantity that was not accepted is returned to the source deposit.
+- Discovered sector quantities are saved in the colony's schema-4 surface-deposit snapshot. Older schemas preserve the world seed and regenerate undiscovered sectors deterministically.
+- Verified by Actions run 46189214609: 46 city assertions, 6 presentation assertions and successful Android ARM64 export.
+
+## Underground deposit boundary — initial integration
+- Underground cell deposits are generated deterministically from world seed, sector, depth and resource channel when the cell is first excavated.
+- Cell resources currently include finite ore, stone and metal. Extraction is capped to the remaining cell quantity.
+- The API exposes cell inspection, extraction and remaining amount. This initial feature does not yet include a staffed deep-mine building, workforce, production queue or transport to district inventory.
+- Underground deposits are saved as part of the terrain grid snapshot and the colony save schema 5.
 
 ## Invariants
 - A renderer, HUD or cached terrain visual never owns or changes deposit quantities.
-- Extraction is constrained by actual location, workforce, inputs/energy, building state/condition, production rate and district storage.
-- Deposit quantity is finite and stable across reloads.
-- Underground deposits belong to the separate persistent terrain-cell domain; asteroid mining is a future space-mining domain.
+- Surface extraction is constrained by actual sector, worker/operating state, inputs, production rate, condition, upgrades and district storage.
+- Underground extraction is constrained by actual cell identity and its finite remaining deposit.
+- Surface and underground inventories are separate sources. A cell deposit never becomes global colony inventory without an explicit production/logistics action.
+- Deposit quantities remain stable across save/load. Visual LOD does not change quantity or resource identity.
+- Asteroid mining remains a later space-phase domain; it is not part of the current D-024 city UI.
 
-## Limitations
-- Current surface deposit generation uses simple deterministic resource chances, not a geological simulation or a surveyed/visible resource map.
-- Deposit inspection is available from the domain API; pre-construction prospecting and a player-visible resource overlay remain to implement.
-- No depletion/regrowth ecology model, multiple extraction-tool tiers, deposit quality, tailings or environmental impact are yet implemented.
-- Underground excavation/deposits are not connected to this surface system.
+## Limitations and next work
+- Surface deposits use deterministic initial chances, not a full geological model or prospecting/survey overlay.
+- No depletion/regrowth ecology model, extraction-tool tiers, deposit quality, tailings or environmental impact.
+- Underground cells are visible in the same world view, but a deep mine that employs citizens and moves extracted material into connected district storage remains future work.
+- The underground topology integration has not yet passed CI at this checkpoint.
 
 ## Tests
-- tests/city_gate_smoke.gd: deterministic starting sector, extraction depletion, exhaustion guard and snapshot persistence.
-- Expand tests for storage overflow rollback, unsupported resource IDs, malformed snapshots and long-run production.
-
-Last source checkpoint: first finite-deposit integration; CI pending.
+- `tests/city_gate_smoke.gd`: verified surface seed determinism, extraction depletion, exhaustion guard and save persistence (run 46189214609).
+- The pending underground extension adds shaft lifecycle, connectivity, branching, isolated-cell rejection, finite underground deposit exhaustion, save/load and legacy migration checks.

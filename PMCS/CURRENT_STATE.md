@@ -160,10 +160,10 @@ Earlier source branches were intentionally emptied on 2026-11-27. Historical C++
 D-026 reset was followed by the first source reconstruction commit. This checkpoint supersedes the earlier statement that the current tree contains PMCS only; that statement describes the reset commit before this rebuild.
 
 ### Current source layout created
-- Official Godot project foundation: \`project.godot\`, \`app/main.tscn\`, Android ARM64 export preset, Android workflow. Godot itself remains unmodified; no custom C++ extension is required for this slice.
-- Radial body geometry: \`world/home_world_definition.gd\`; radius 50,000 simulation units, 12-unit local arc tiles and 0.00024 rad/tile. Rendering, placement and geometry tests consume this shared definition.
-- City presentation: \`rendering/world_view.gd\` and \`ui/screens/game_screen.gd\`; side-on city, day/night sky, distant hills, local ground strata, primitive buildings and residents, touch pan/pinch/tap selection, construction preview, original HUD, inspectors, category filtering and contextual panels.
-- D-027 boundary: explicit \`CITY_LOCAL\` and future \`SPACE_CONTEXT\` presentation states. Only the city context is activated by gameplay; there are no playable space controls or space simulation in this rebuild.
+- Official Godot project foundation: `project.godot`, `app/main.tscn`, Android ARM64 export preset, Android workflow. Godot itself remains unmodified; no custom C++ extension is required for this slice.
+- Radial body geometry: `world/home_world_definition.gd`; radius 50,000 simulation units, 12-unit local arc tiles and 0.00024 rad/tile. Rendering, placement and geometry tests consume this shared definition.
+- City presentation: `rendering/world_view.gd` and `ui/screens/game_screen.gd`; side-on city, day/night sky, distant hills, local ground strata, primitive buildings and residents, touch pan/pinch/tap selection, construction preview, original HUD, inspectors, category filtering and contextual panels.
+- D-027 boundary: explicit `CITY_LOCAL` and future `SPACE_CONTEXT` presentation states. Only the city context is activated by gameplay; there are no playable space controls or space simulation in this rebuild.
 - Colony domain: data-driven JSON definitions for resources, buildings, recipes and research; citizen model; placement; district/routing; workforce; services; resource ledger; production; research; population; governance; analytics; tutorial; and one colony simulation composition service.
 - Persistence/platform: versioned colony snapshot and JSON save envelope with SHA-256 integrity check, backup, load and automatic save; Android lifecycle pause/resume integration.
 - Mod extension seam: data registration for mod-provided building/resource/technology definitions. This is not yet a complete .dmod lifecycle/API integration.
@@ -176,7 +176,7 @@ D-026 reset was followed by the first source reconstruction commit. This checkpo
 - CI must parse and execute the project before any source feature is marked verified. The user's Android device test remains a separate required gate.
 
 ### First verification sequence
-1. Inspect the first \`android-city.yml\` workflow run. Fix parse/test/build errors on \`main\` in small commits.
+1. Inspect the first `android-city.yml` workflow run. Fix parse/test/build errors on `main` in small commits.
 2. Only after both city and presentation smoke tests pass and Android ARM64 export succeeds, provide the APK artifact.
 3. User validates installation, city visibility, touch/pinch, safe areas, pause/resume, autosave/load and sustained performance on device.
 4. Continue implementing remaining City Completion Gate items; do not activate any space gameplay until explicit acceptance of city completion.
@@ -186,23 +186,23 @@ D-026 reset was followed by the first source reconstruction commit. This checkpo
 ## First Actions run after initial rebuild — 2026-11-28
 
 - Workflow run **46187100594** failed during GitHub Actions job setup, before checkout, Godot download, project parsing, tests or APK export.
-- Exact cause in the runner log: GitHub could not resolve the pinned \`actions/setup-java\` commit \`b6effb05e454b25005698d916619bdc6ffcbf961\`.
-- Replaced the invalid reference with the immutable v4 commit \`cf277c60eb25467037889841efdb72551f06f6c3\`, resolved from the official \`actions/setup-java\` repository tag.
+- Exact cause in the runner log: GitHub could not resolve the pinned `actions/setup-java` commit `b6effb05e454b25005698d916619bdc6ffcbf961`.
+- Replaced the invalid reference with the immutable v4 commit `cf277c60eb25467037889841efdb72551f06f6c3`, resolved from the official `actions/setup-java` repository tag.
 - No game-code test has run yet. The next workflow run remains the first actual Godot validation.
 
 
 ## Test-harness determinism adjustment — 2026-11-28
 
-- The first corrected workflow run \`46187150057\` reached the Godot smoke-test step but remained there without completing the step. The runner had passed toolchain checks; no Godot test result or APK result is available yet.
-- Removed unnecessary \`await process_frame\` waits from the two standalone \`SceneTree\` test harnesses and run the test bodies synchronously from \`_initialize\`. Domain nodes call \`_ready\` synchronously when added to the tree, so these checks do not require a separate frame wait.
+- The first corrected workflow run `46187150057` reached the Godot smoke-test step but remained there without completing the step. The runner had passed toolchain checks; no Godot test result or APK result is available yet.
+- Removed unnecessary `await process_frame` waits from the two standalone `SceneTree` test harnesses and run the test bodies synchronously from `_initialize`. Domain nodes call `_ready` synchronously when added to the tree, so these checks do not require a separate frame wait.
 - Reduced per-test watchdogs to 90 seconds and 60 seconds respectively so a stalled test fails with a bounded, diagnosable result rather than occupying the job for several minutes.
 
 
 ## Godot 4.7.2 parse findings — 2026-11-28
 
-- Workflow run \`46187150057\` reached the first headless project test and successfully installed/verified the official Godot 4.7.2 editor, Android SDK and export templates.
-- The city script did not parse because Godot 4.7 treats Variant-based \`:=\` inference as an error. Explicit result types were added for district IDs, ledger deposits, research/governance results, production/service/population dictionaries and booleans.
-- \`route_system.gd\` also inferred the queued BFS node ID from \`Array.pop_front()\` as Variant; it is now explicitly typed as String.
+- Workflow run `46187150057` reached the first headless project test and successfully installed/verified the official Godot 4.7.2 editor, Android SDK and export templates.
+- The city script did not parse because Godot 4.7 treats Variant-based `:=` inference as an error. Explicit result types were added for district IDs, ledger deposits, research/governance results, production/service/population dictionaries and booleans.
+- `route_system.gd` also inferred the queued BFS node ID from `Array.pop_front()` as Variant; it is now explicitly typed as String.
 - No city smoke test or presentation smoke test passed on that run; Android APK export was skipped. The new commit is another parse-fix attempt and must be validated by the next Actions run.
 
 
@@ -215,31 +215,31 @@ D-026 reset was followed by the first source reconstruction commit. This checkpo
 
 ## Follow-up Godot 4.7.2 parse pass — 2026-11-28
 
-- CI run \`46187554282\` reached the city smoke script and found further Variant inference warnings in \`service_system.gd\` (food/water withdrawals) and \`production_system.gd\` (stock query, input withdrawal, output deposit).
-- Added explicit \`float\` declarations for these ledger boundary results. The preceding colony simulation and route graph type-inference errors were corrected in commit \`9960cad\`.
-- The many later test assertion errors in run \`46187554282\` were cascades from these failed dependent scripts and an unconstructed production service, not independent evidence that the housing/path/research rules all failed.
-- CI run \`46187633225\` also used the source before this follow-up and before the sawmill test geometry correction. The next run from the latest main commit is the relevant validation.
+- CI run `46187554282` reached the city smoke script and found further Variant inference warnings in `service_system.gd` (food/water withdrawals) and `production_system.gd` (stock query, input withdrawal, output deposit).
+- Added explicit `float` declarations for these ledger boundary results. The preceding colony simulation and route graph type-inference errors were corrected in commit `9960cad`.
+- The many later test assertion errors in run `46187554282` were cascades from these failed dependent scripts and an unconstructed production service, not independent evidence that the housing/path/research rules all failed.
+- CI run `46187633225` also used the source before this follow-up and before the sawmill test geometry correction. The next run from the latest main commit is the relevant validation.
 
 
 ## SceneTree test lifecycle correction — 2026-11-28
 
-- CI run \`46187684018\` parsed the gameplay scripts without GDScript errors but the city smoke assertions failed because the test constructed a Node and called its APIs before the first SceneTree frame, so the node's \`_ready()\` had not loaded the JSON catalogs or created the starting colony.
-- Restored deferred test startup and explicit frame waits before testing newly added nodes. The presentation smoke test also now waits for \`WorldView._ready()\` and one draw frame before asserting the UI/context lifecycle.
+- CI run `46187684018` parsed the gameplay scripts without GDScript errors but the city smoke assertions failed because the test constructed a Node and called its APIs before the first SceneTree frame, so the node's `_ready()` had not loaded the JSON catalogs or created the starting colony.
+- Restored deferred test startup and explicit frame waits before testing newly added nodes. The presentation smoke test also now waits for `WorldView._ready()` and one draw frame before asserting the UI/context lifecycle.
 - This replaces the earlier over-aggressive synchronous-harness adjustment. Watchdog durations remain bounded.
 - The previous CI assertion failures were lifecycle-order artifacts; the feature rules remain unverified until the new run passes.
 
 
 ## District attachment uses building footprints — 2026-11-28
 
-- Static/runtime review found \`district_at\` compared a proposed building's centre point to existing district footprints. This differed from placement/access validation, which compares full footprints.
+- Static/runtime review found `district_at` compared a proposed building's centre point to existing district footprints. This differed from placement/access validation, which compares full footprints.
 - A wide building could validly touch a connected district but be assigned no district because its centre lay farther than the link-gap threshold. The empty ID then prevented withdrawals, creating free construction and breaking later systems.
-- \`district_at(angle, buildings, width_tiles)\` now computes the gap between the candidate footprint and each existing building footprint. Construction passes the actual definition width.
+- `district_at(angle, buildings, width_tiles)` now computes the gap between the candidate footprint and each existing building footprint. Construction passes the actual definition width.
 - Added temporary research-state printouts to the smoke test so the next CI run shows lab staff, district, stock, and summary state if that chain still fails. Remove these diagnostics after the research slice is stable.
 
 
 ## Research production timing fixture — 2026-11-28
 
-- CI run \`46187944573\` confirmed the simulation and lab staff assignment work: the research institute was operational, held three workers and was connected to district-1.
+- CI run `46187944573` confirmed the simulation and lab staff assignment work: the research institute was operational, held three workers and was connected to district-1.
 - The lab takes four in-game days to construct. The test originally advanced only five days, leaving only two productive days and approximately 4.1 knowledge, below the eight-knowledge research cost.
 - The smoke test now advances eight days before checking the knowledge stock and starting research. This preserves construction-time gameplay rather than weakening the cost or making the lab instant.
 - Temporary research diagnostics have been removed from the test fixture.
@@ -247,78 +247,70 @@ D-026 reset was followed by the first source reconstruction commit. This checkpo
 
 ## WorldView parser diagnostic isolation — 2026-11-28
 
-- City gate smoke test passed 35/35 assertions on run \`46188023974\`.
-- Presentation smoke then failed at the static preload of \`rendering/world_view.gd\`; the log only showed the generic "Could not preload resource script" diagnostic.
-- Presentation test now uses a dynamic \`load()\` before instantiation so Godot's resource loader can emit the underlying script parse detail. This is diagnostic plumbing; it does not change rendering or gameplay.
+- City gate smoke test passed 35/35 assertions on run `46188023974`.
+- Presentation smoke then failed at the static preload of `rendering/world_view.gd`; the log only showed the generic "Could not preload resource script" diagnostic.
+- Presentation test now uses a dynamic `load()` before instantiation so Godot's resource loader can emit the underlying script parse detail. This is diagnostic plumbing; it does not change rendering or gameplay.
 - Android export remains blocked until this presentation test passes.
 
 
 ## Presentation test script reference correction — 2026-11-28
 
-- Dynamic loading was introduced to expose the underlying WorldView parser error. The test still contained two stale references to the removed preload constant \`WorldView\`; these are now read from the dynamically loaded \`view_script\` resource.
+- Dynamic loading was introduced to expose the underlying WorldView parser error. The test still contained two stale references to the removed preload constant `WorldView`; these are now read from the dynamically loaded `view_script` resource.
 - The next run will distinguish an actual WorldView parser failure from a test-script reference error.
 
 
 ## Presentation context test IDs — 2026-11-28
 
-- The previous diagnostic run correctly exposed two remaining references to the deleted \`WorldView\` preload symbol. The test now compares against the explicit stable context IDs (\`0 = CITY_LOCAL\`, \`1 = SPACE_CONTEXT\`) so it can instantiate a dynamically loaded script without referring to a preload constant.
+- The previous diagnostic run correctly exposed two remaining references to the deleted `WorldView` preload symbol. The test now compares against the explicit stable context IDs (`0 = CITY_LOCAL`, `1 = SPACE_CONTEXT`) so it can instantiate a dynamically loaded script without referring to a preload constant.
 - The next run will provide the actual dynamic-load parser diagnostic if WorldView itself still has an issue.
 
 
 ## WorldView duplicate helper fix — 2026-11-28
 
-- CI run \`46188238658\` passed the 35-assertion city domain test.
-- Dynamic loading exposed the actual presentation parser error: \`rendering/world_view.gd\` declared \`_citizen_world_x\` twice. Removed the duplicate trailing definition; the earlier helper remains the single implementation used by hit-testing and citizen drawing.
-- Presentation smoke now checks \`Script.can_instantiate()\` before calling \`new()\`, so a future parser failure exits with a clear test result rather than cascading into a non-existent \`new()\` call.
+- CI run `46188238658` passed the 35-assertion city domain test.
+- Dynamic loading exposed the actual presentation parser error: `rendering/world_view.gd` declared `_citizen_world_x` twice. Removed the duplicate trailing definition; the earlier helper remains the single implementation used by hit-testing and citizen drawing.
+- Presentation smoke now checks `Script.can_instantiate()` before calling `new()`, so a future parser failure exits with a clear test result rather than cascading into a non-existent `new()` call.
 - The next workflow run is the first one expected to validate both the city domain and WorldView parser/interaction path; Android export remains pending.
 
 
-## Initial city foundation — CI VERIFIED — 2026-11-28
+## Current post-reset implementation status — updated 2026-11-28
 
-The first reconstructed source checkpoint after D-026 is now verified by GitHub Actions. This supersedes the reset-only and intermediate pending-CI notes above; historical failed runs remain recorded as troubleshooting history.
-
-- Source commit: 7b71e35557b0fb329f91d8bf1ae6d3ea9d4173b1.
-- Workflow run 46188415591: https://github.com/DreamingbullyYT/my-engine-/actions/runs/46188415591 — conclusion: SUCCESS.
+### Initial city foundation — CI VERIFIED
+- Source checkpoint: `7b71e35557b0fb329f91d8bf1ae6d3ea9d4173b1`.
+- GitHub Actions run **46188415591**: https://github.com/DreamingbullyYT/my-engine-/actions/runs/46188415591 — SUCCESS.
 - Official Godot 4.7.2-stable; Android ARM64 export.
-- tests/city_gate_smoke.gd: 35 assertions passed.
-- tests/presentation_smoke.gd: 6 assertions passed, including CITY_LOCAL ↔ reserved SPACE_CONTEXT changes.
-- APK exported and checked: com.dreamingbully.dreamengine, version 0.2.0, ARM64 libgodot_android.so; APK size 28,369,448 bytes.
-- Actions artifact: ID 15280416880, name dream-engine-city-7b71e35557b0fb329f91d8bf1ae6d3ea9d4173b1-android-arm64, archive size 28,144,932 bytes, not expired at upload.
-- This is a verified initial city foundation, not a finished The Final Earth 2 breadth implementation, not City Completion Gate completion, and not physical Android device validation. The user must still install and test the APK.
-- Known gaps remain: underground terrain/excavation, full transport capacity/time, complete service inputs, demographic lifecycle, scenario content, advanced policies/mayor, complete accessibility/safe areas/reduced motion, long-run profiling and mod API lifecycle. Finite surface deposit extraction is now in the next source checkpoint below and remains pending CI.
+- `tests/city_gate_smoke.gd`: 35 assertions passed.
+- `tests/presentation_smoke.gd`: 6 assertions passed, including explicit CITY_LOCAL ↔ reserved SPACE_CONTEXT changes.
+- APK: 28,369,448 bytes, package `com.dreamingbully.dreamengine`, version 0.2.0. Artifact ID `15280416880`.
+- This verifies the initial source baseline only. It is not the full city feature set and does not complete the City Completion Gate.
 
-## Next city slice — finite surface deposits (in progress)
+### Finite surface deposits — CI VERIFIED
+- Source implementation commit: `165fa72dd0281f30862ba6dca57926ffd8de2b05`; CI type correction: `03dc296ab660407923aeb8a4e3eb7433aae0fe5c`.
+- GitHub Actions run **46189214609**: https://github.com/DreamingbullyYT/my-engine-/actions/runs/46189214609 — SUCCESS.
+- `tests/city_gate_smoke.gd`: 46 assertions passed; `tests/presentation_smoke.gd`: 6 assertions passed.
+- Android ARM64 APK export passed; APK size **28,377,817 bytes**. Artifact ID `15281176747`, archive size 28,152,636 bytes.
+- Mining owns deterministic, finite timber/stone/ore deposits keyed by radial surface sector. Extraction is constrained by actual local quantities; storage overflow returns un-stored output to the source deposit.
+- Save schema 4 stores discovered sector quantities. Schemas 1–3 migrate using the saved world seed.
+- This is surface extraction only; prospecting overlays, depletion ecology and production balancing remain incomplete.
 
-- Mining is the authoritative owner for finite timber, stone and ore deposits. The first implementation uses deterministic seed plus integer surface-sector coordinates; deposits are generated lazily, depleted by extraction, and stored in versioned save snapshots.
-- Extraction recipes are tied to the building's actual surface sector. Zero/exhausted deposit means no extraction, and output storage overflow must return un-stored material to the deposit rather than deleting geology.
-- Existing saves schema 1–3 remain migratable: deposit sectors are regenerated deterministically from the saved world seed as the player encounters them. Schema 4 stores discovered sector/deposit quantities.
-- CI tests cover seed determinism, finite extraction, exhaustion, save/restore, and the connected starter timber extraction. This slice is pending validation until a new Actions run passes.
+### Underground terrain — source implementation assembled; CI PENDING
+- The current source change adds `terrain/underground_grid.gd` and `terrain/data/terrain_config.json`. It reuses the same home-world radius and radial surface sector model.
+- A completed `access_shaft` building creates an entrance bound to its stable building ID and sector. Construction-in-progress shafts do not open the underground.
+- Cells use integer `(sector, depth)` identities. New excavation is accepted only from a live access shaft or a cell reachable through an already excavated neighbour. The UI shows the valid frontier rather than allowing disconnected tunnel creation.
+- Excavated cells persist even if their surface shaft is demolished. Removing the shaft closes that access point; future digging stops until a shaft reconnects to the network.
+- Underground deposits are finite and deterministic from world seed, sector, depth and resource channel. The current slice exposes inspection and extraction at the domain boundary; it does not yet convert cell deposits into colony stock through a staffed underground mine/logistics facility.
+- Excavation is deliberately uniform and simple: there are no cave-ins, support beams or collapse mechanics. The configured depth bound is a safety/configuration limit, not a twelve-layer gameplay cap.
+- Colony save schema 5 includes underground topology and terrain configuration. Schemas 1–4 migrate with their saved world seed and reconstruct entrances from completed access-shaft buildings, without inventing historical tunnel cells.
+- City UI lists connected shafts/cells/frontier. WorldView draws an underground read-model in the same scene; it is presentation-only.
+- Next CI run must verify GDScript parsing, underground connectivity, deposit depletion, schema roundtrip/legacy migration, presentation and Android ARM64 export before this slice is marked verified.
 
-
-## Initial city foundation — CI VERIFIED — 2026-11-28
-
-The first reconstructed source checkpoint after D-026 is now verified by GitHub Actions. This supersedes the reset-only and intermediate pending-CI notes above; historical failed runs remain recorded as troubleshooting history.
-
-- Source commit: 7b71e35557b0fb329f91d8bf1ae6d3ea9d4173b1.
-- Workflow run 46188415591: https://github.com/DreamingbullyYT/my-engine-/actions/runs/46188415591 — conclusion: SUCCESS.
-- Official Godot 4.7.2-stable; Android ARM64 export.
-- tests/city_gate_smoke.gd: 35 assertions passed.
-- tests/presentation_smoke.gd: 6 assertions passed, including CITY_LOCAL ↔ reserved SPACE_CONTEXT changes.
-- APK exported and checked: com.dreamingbully.dreamengine, version 0.2.0, ARM64 libgodot_android.so; APK size 28,369,448 bytes.
-- Actions artifact: ID 15280416880, name dream-engine-city-7b71e35557b0fb329f91d8bf1ae6d3ea9d4173b1-android-arm64, archive size 28,144,932 bytes, not expired at upload.
-- This is a verified initial city foundation, not a finished The Final Earth 2 breadth implementation, not City Completion Gate completion, and not physical Android device validation. The user must still install and test the APK.
-- Known gaps remain: finite surface deposit integration (next slice), underground terrain/excavation, full transport capacity/time, complete service inputs, demographic lifecycle, scenario content, advanced policies/mayor, complete accessibility/safe areas/reduced motion, long-run profiling and mod API lifecycle.
-
-## Next city slice — finite surface deposits (in progress)
-
-- Mining is the authoritative owner for finite timber, stone and ore deposits. The first implementation uses deterministic seed plus integer surface-sector coordinates; deposits are generated lazily, depleted by extraction, and stored in versioned save snapshots.
-- Extraction recipes are tied to the building's actual surface sector. Zero/exhausted deposit means no extraction, and output storage overflow must return un-stored material to the deposit rather than deleting geology.
-- Existing saves schema 1–3 remain migratable: deposit sectors are regenerated deterministically from the saved world seed as the player encounters them. Schema 4 stores discovered sector/deposit quantities.
-- CI tests cover seed determinism, finite extraction, exhaustion, save/restore, and the connected starter timber extraction. This slice is pending validation until a new Actions run passes.
-
-
-## Finite-deposit CI parse fix — 2026-11-28
-
-- Workflow run 46189027005 reached Godot 4.7.2 script parsing and found a Variant inference issue in colony_simulation.gd:647. The result of the dynamically held SurfaceDepositSystem object was inferred with := and had no static return type available to GDScript.
-- Changed the local sector variable to an explicit int annotation. The subsequent "invalid new" test message and SaveService nil error were cascading from the ColonySimulation autoload failing to compile; they are not separate runtime failures.
-- No city smoke assertion ran and no APK was exported on run 46189027005. The next Actions run validates this type correction.
+### Still incomplete — City Completion Gate remains OPEN
+- Full transport capacity, travel time, cargo/route simulation and non-teleporting logistics beyond the current district abstraction.
+- Complete services with real medical/sanitation inputs, hazards and service queues.
+- Demographic lifecycle, sustainable immigration/birth/aging/illness/death and richer citizen routines/pathfinding.
+- Deeper building roster/upgrades/modifiers, scenarios, events/factions, mayor autonomy and long-term progression.
+- Surface expansion and underground facilities/services/industry; underground mining is not yet a staffed production chain.
+- Tutorial integration, complete analytics/bottleneck reports, accessibility/reduced motion/safe-area handling, localization coverage, robust interrupted-save recovery, profiling and measured Android budgets.
+- Complete .dmod lifecycle/API integration and mod compatibility tests.
+- User-confirmed Android device validation is still required. CI success is not phone validation.
+- Playable space remains deliberately absent until the user accepts the complete City Completion Gate under D-024. The reserved UI handoff and persistent-world seam remain in place under D-023/D-027.

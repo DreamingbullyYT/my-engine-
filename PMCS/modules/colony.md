@@ -1,8 +1,8 @@
 # Colony module
 
-> **HISTORICAL SOURCE NOTE — D-026 (2026-11-28):** the implementation paths and test files described in this document were removed from the current main tree by the PMCS-only reset. This document preserves the pre-reset module contract and observed prototype state as historical reference. No current colony source implementation exists in the reset snapshot. Recreate the module from this contract and the accepted CITY_PHASE/GAMEPLAY requirements; do not treat old implementation claims as current.
+> **HISTORICAL NOTE — D-026:** Sections describing the original pre-reset prototype below are retained for continuity only. The current source implementation is the explicitly labelled "Post-reset rebuild checkpoint" at the end of this file; use that section and CURRENT_STATE.md for current facts.
 
-Status: **CITY FOUNDATION + CITIZEN ESSENTIAL-NEEDS SLICE IMPLEMENTED IN SOURCE; CI VALIDATION PENDING; D-024 CITY FEATURE SET IN PROGRESS.**
+Status: **POST-RESET CITY FOUNDATION CI VERIFIED; finite surface extraction CI verified; underground access/excavation integration pending CI; D-024 City Completion Gate OPEN.**
 Decision references: D-011, D-014–D-019, D-022, D-024.
 Entry point: `colony/colony_simulation.gd`.
 
@@ -74,23 +74,23 @@ Last source revision: citizen essential-needs slice; CI validation pending.
 The historical implementation description above records the pre-D-026 prototype. The current reconstructed source is a new implementation and supersedes those historical counts and source claims.
 
 ### Current entry and domain modules
-- Entry: \`colony/colony_simulation.gd\`, registered as the ColonySimulation autoload. It composes distinct domain helpers and loads data from \`colony/data/*.json\`.
-- Citizens: \`colony/citizens/citizen_model.gd\` stores stable IDs, age, home, job, district, skills, traits, needs, health, happiness, activity, status and a short history.
-- Building catalog: \`colony/data/buildings.json\` declares homes, energy, food, water, storage, paths, extraction, processing, healthcare, sanitation, safety, education, recreation, social, research and civic buildings.
-- Economy: \`resource_ledger.gd\` owns stock operations; each building owns its local inventory and storage capacity. District reads/withdrawals use the route system.
-- Access: \`route_system.gd\` forms proximity-connected districts and checks whether new footprints attach to an existing district. This is an early adjacency graph, not yet full time/capacity-based transport.
-- Work: \`workforce_system.gd\` assigns available healthy residents to finite job slots, supports work priorities and preserves manual overrides where possible.
-- Service: \`service_system.gd\` estimates coverage from distance, service quality, condition and staffing; food and water are withdrawn daily from the citizen's district.
-- Production: \`production_system.gd\` processes JSON recipes with input, worker, condition, upgrade, priority and storage constraints. No disconnected district may withdraw a remote district's stock.
-- Research: \`research_system.gd\` implements prerequisites, district resource costs, staffed lab progress and unlocks.
-- Governance: \`governance_system.gd\` stores policy decisions, delegation level, mayor advice log, event choices and faction approval.
-- Population: \`population_system.gd\` implements initial housing/happiness/service-gated immigration; lifecycle, birth/death and migration pressures remain incomplete.
-- Analytics/tutorial: \`analytics_system.gd\` keeps a bounded history/trend projection; \`tutorial_system.gd\` models a skippable/replayable set of first goals.
+- Entry: `colony/colony_simulation.gd`, registered as the ColonySimulation autoload. It composes distinct domain helpers and loads data from `colony/data/*.json`.
+- Citizens: `colony/citizens/citizen_model.gd` stores stable IDs, age, home, job, district, skills, traits, needs, health, happiness, activity, status and a short history.
+- Building catalog: `colony/data/buildings.json` declares homes, energy, food, water, storage, paths, extraction, processing, healthcare, sanitation, safety, education, recreation, social, research and civic buildings.
+- Economy: `resource_ledger.gd` owns stock operations; each building owns its local inventory and storage capacity. District reads/withdrawals use the route system.
+- Access: `route_system.gd` forms proximity-connected districts and checks whether new footprints attach to an existing district. This is an early adjacency graph, not yet full time/capacity-based transport.
+- Work: `workforce_system.gd` assigns available healthy residents to finite job slots, supports work priorities and preserves manual overrides where possible.
+- Service: `service_system.gd` estimates coverage from distance, service quality, condition and staffing; food and water are withdrawn daily from the citizen's district.
+- Production: `production_system.gd` processes JSON recipes with input, worker, condition, upgrade, priority and storage constraints. No disconnected district may withdraw a remote district's stock.
+- Research: `research_system.gd` implements prerequisites, district resource costs, staffed lab progress and unlocks.
+- Governance: `governance_system.gd` stores policy decisions, delegation level, mayor advice log, event choices and faction approval.
+- Population: `population_system.gd` implements initial housing/happiness/service-gated immigration; lifecycle, birth/death and migration pressures remain incomplete.
+- Analytics/tutorial: `analytics_system.gd` keeps a bounded history/trend projection; `tutorial_system.gd` models a skippable/replayable set of first goals.
 
 ### Invariants and current limitations
 - The colony owns all citizen/building/inventory/research/governance state. UI and renderer are read-only consumers and call declared actions.
 - City recipes, service values, starting resources and building capacities are new balance placeholders, not copied from The Final Earth 2.
 - A building may be unavailable because of technology, footprint, access, district stock or cost. It has construction state, wear/condition, upgrade, repair and demolition paths.
 - District inventory is still an abstraction. Full roads, vehicles, throughput, travel time, perishable cargo and production queue simulation remain future work.
-- Complete citizen activity/routines, illness/medical input chains, population lifecycle, events/factions depth, underground terrain, tutorial integration, analytics, test expansion and profiling are outstanding.
-- Current source has not yet been parsed or executed by Godot. CI is the next verification gate.
+- Complete citizen activity/routines, illness/medical input chains, population lifecycle, events/factions depth, underground rooms/services and staffed mining, tutorial integration, deeper analytics and profiling are outstanding.
+- The initial colony and finite surface deposit slices are CI verified. The current underground integration still awaits its own CI run; physical Android validation remains separate.

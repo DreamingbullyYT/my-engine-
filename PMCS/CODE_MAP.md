@@ -398,51 +398,51 @@ Services initialized.
 The sections above refer to the pre-reset tree and are historical. The source paths below describe the initial reconstructed source checkpoint; signatures and test coverage remain CI-pending.
 
 ## Application and platform
-- \`project.godot\`: official Godot 4.7.2-stable project settings; autoloads AppLifecycle, ColonySimulation, SaveService, LocaleService.
-- \`app/main.tscn\`: persistent single GameScreen root.
-- \`core/app_lifecycle.gd\`: pause/resume/close coordination, pause simulation and request save.
-- \`saves/save_service.gd\`: autosave, versioned JSON envelope, SHA-256, backup and snapshot restore.
-- \`localization/locale_service.gd\`: Romanian/English locale switch.
+- `project.godot`: official Godot 4.7.2-stable project settings; autoloads AppLifecycle, ColonySimulation, SaveService, LocaleService.
+- `app/main.tscn`: persistent single GameScreen root.
+- `core/app_lifecycle.gd`: pause/resume/close coordination, pause simulation and request save.
+- `saves/save_service.gd`: autosave, versioned JSON envelope, SHA-256, backup and snapshot restore.
+- `localization/locale_service.gd`: Romanian/English locale switch.
 
 ## World and rendering
-- \`world/home_world_definition.gd\`: authoritative body radius, tile arc length/angle and local radial-surface conversion. City radius = 50,000 simulation units; tile angle = 0.00024 radians.
-- \`colony/placement.gd\`: radial angle-to-tile footprint validation, overlap and placement bounds.
-- \`rendering/world_view.gd\`: side-on local city rendering, shallow spherical sagitta, touch/mouse pan and pinch, stable ID selection, placement preview and explicit presentation context enum.
-- \`ui/game_theme.gd\`: original panel/button styling.
-- \`ui/screens/game_screen.gd\`: original city HUD, categories, building/citizen inspectors, research, policies/events, analytics, tutorial and settings.
+- `world/home_world_definition.gd`: authoritative body radius, tile arc length/angle and local radial-surface conversion. City radius = 50,000 simulation units; tile angle = 0.00024 radians.
+- `colony/placement.gd`: radial angle-to-tile footprint validation, overlap and placement bounds.
+- `rendering/world_view.gd`: side-on local city rendering, shallow spherical sagitta, touch/mouse pan and pinch, stable ID selection, placement preview and explicit presentation context enum.
+- `ui/game_theme.gd`: original panel/button styling.
+- `ui/screens/game_screen.gd`: original city HUD, categories, building/citizen inspectors, research, policies/events, analytics, tutorial and settings.
 
 ## Colony systems
-- \`colony/colony_simulation.gd\`: composition/orchestration only; data loading, game actions, daily tick and state serialization.
-- \`colony/data/resources.json\`, \`buildings.json\`, \`recipes.json\`, \`technology.json\`: declarative game catalogues.
-- \`colony/citizens/citizen_model.gd\`: persistent citizen records, needs, health, happiness and inspection factors.
-- \`colony/route_system.gd\`: proximity-connected districts and access checks.
-- \`colony/resource_ledger.gd\`: per-building inventory and district-scoped withdrawal/deposit.
-- \`colony/workforce_system.gd\`: worker slots, automatic/manual jobs and priorities.
-- \`colony/service_system.gd\`: distance/staff/condition-based service coverage and daily food/water withdrawals.
-- \`colony/production_system.gd\`: recipe processing limited by inputs, workforce, condition, upgrades, priority and storage.
-- \`colony/research_system.gd\`: prerequisites, research cost, staff progress and unlocked technologies.
-- \`colony/governance_system.gd\`: policies, mayor advice/delegation log, event choices and group approval.
-- \`colony/population_system.gd\`: initial happiness/service-gated immigration rule.
-- \`colony/analytics_system.gd\`: stock/flow history and simple trend projection.
-- \`colony/tutorial_system.gd\`: skippable/replayable starter goals.
-- \`mods/gameplay_registry.gd\`: registration boundary for mod-owned buildings/resources/technology; no arbitrary script sandbox is implied.
+- `colony/colony_simulation.gd`: composition/orchestration only; data loading, game actions, daily tick and state serialization.
+- `colony/data/resources.json`, `buildings.json`, `recipes.json`, `technology.json`: declarative game catalogues.
+- `colony/citizens/citizen_model.gd`: persistent citizen records, needs, health, happiness and inspection factors.
+- `colony/route_system.gd`: proximity-connected districts and access checks.
+- `colony/resource_ledger.gd`: per-building inventory and district-scoped withdrawal/deposit.
+- `colony/workforce_system.gd`: worker slots, automatic/manual jobs and priorities.
+- `colony/service_system.gd`: distance/staff/condition-based service coverage and daily food/water withdrawals.
+- `colony/production_system.gd`: recipe processing limited by inputs, workforce, condition, upgrades, priority and storage.
+- `colony/research_system.gd`: prerequisites, research cost, staff progress and unlocked technologies.
+- `colony/governance_system.gd`: policies, mayor advice/delegation log, event choices and group approval.
+- `colony/population_system.gd`: initial happiness/service-gated immigration rule.
+- `colony/analytics_system.gd`: stock/flow history and simple trend projection.
+- `colony/tutorial_system.gd`: skippable/replayable starter goals.
+- `mods/gameplay_registry.gd`: registration boundary for mod-owned buildings/resources/technology; no arbitrary script sandbox is implied.
 
 ## Tests and build
-- \`tests/city_gate_smoke.gd\`: radial geometry, population, construction, production, research, citizen wellbeing, governance, save migration and disconnected-district checks.
-- \`tests/presentation_smoke.gd\`: city-context startup, placement mode and City↔future-Space context state changes.
-- \`.github/workflows/android-city.yml\`: Godot 4.7.2-stable checksum-verified download, headless smoke tests, Android ARM64 debug export and artifacts.
+- `tests/city_gate_smoke.gd`: radial geometry, population, construction, production, research, citizen wellbeing, governance, save migration and disconnected-district checks.
+- `tests/presentation_smoke.gd`: city-context startup, placement mode and City↔future-Space context state changes.
+- `.github/workflows/android-city.yml`: Godot 4.7.2-stable checksum-verified download, headless smoke tests, Android ARM64 debug export and artifacts.
 
 ## Known source risks requiring CI review
 - The city world view is a presentation prototype using code-drawn shapes, not a finished rendering/LOD pipeline.
 - The proximity district graph is an early logistics boundary, not a transport-capacity/time simulation.
 - Service quality and recipes have initial tunable values; all service/input/bottleneck edge cases need expanded tests and balancing.
 - City tutorial goals, aging, population change, save recovery and Android lifecycle need longer-run and device validation.
-- Underground terrain/topology, relocation safety, full accessibility, mod package lifecycle and complete city gate requirements are still open.
+- Underground rendering is an initial read-model; visual LOD/culling and larger-network profiling remain open. Full accessibility, mod package lifecycle and complete city gate requirements are still open.
 
 
 ---
 
-# Current source checkpoint — finite surface deposits (2026-11-28; CI pending)
+# Current source checkpoint — finite surface deposits (2026-11-28; CI verified)
 
 - mining/surface_deposit_system.gd: deterministic finite timber/stone/ore deposits by integer radial surface sector; lazy generation, extraction, exhaustion, un-stored rollback, validated snapshot restore.
 - colony/production_system.gd: recipe deposit contracts; extraction quantity caps daily raw output and is returned if storage rejects it.
@@ -450,4 +450,19 @@ The sections above refer to the pre-reset tree and are historical. The source pa
 - colony/colony_simulation.gd: owns and snapshots mining state, initializes from world seed, exposes a read-only surface deposit inspection contract; save schema 4 with migration from schema 1–3.
 - ui/screens/game_screen.gd: building inspector displays local surface deposit remaining quantity for extraction facilities.
 - tests/city_gate_smoke.gd: verifies deterministic sector quantities, finite extraction, exhaustion, output rollback and save persistence.
-- CI validation pending.
+- CI run 46189214609 passed: 46 city assertions, 6 presentation assertions and Android ARM64 APK export.
+
+
+---
+
+# Current source checkpoint — underground terrain (2026-11-28; CI pending)
+
+- `terrain/data/terrain_config.json`: configurable surface-sector arc length, underground depth-cell units and maximum depth (512 is a guardrail, not a twelve-layer limit).
+- `terrain/underground_grid.gd`: persistent integer surface-sector/depth cells, stable shaft entrances, connected reachable excavation frontier, finite deterministic underground ore/stone/metal deposits, snapshot validation/restore.
+- `colony/colony_simulation.gd`: composes the underground grid, activates entrances when an access-shaft building completes, preserves cells after shaft demolition, exposes inspection/excavation/extraction contracts, and stores the grid in save schema 5.
+- `colony/data/buildings.json`: `access_shaft` is a surface infrastructure building with real material cost and construction time.
+- `ui/screens/game_screen.gd`: Underground tab lists shafts, excavated cells and only currently reachable next cells; passages remain visible when a shaft is removed.
+- `rendering/world_view.gd`: draws underground cell read-models below the radial surface; it has no authority over cell state.
+- `tests/city_gate_smoke.gd`: shaft completion, pre-completion access rejection, depth/side branches, disconnected-cell rejection, finite cell deposit depletion, schema roundtrip, shaft demolition and legacy migration.
+- `tests/presentation_smoke.gd`: renderer consumes underground read models without owning them.
+- Next CI run pending. Do not mark the underground slice complete until the tests and Android ARM64 export pass.

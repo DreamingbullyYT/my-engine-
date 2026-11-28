@@ -10,13 +10,14 @@ The world module owns celestial-body identity and physical/geometric metadata. I
 The current source is only one starting-body definition. It is not yet a star-system catalogue, procedural generator, discovery system, or save model.
 
 ## Current entry point
-- `world/home_world_definition.gd`: stable body ID plus normalized prototype radius and gravitational parameter.
+- `world/home_world_definition.gd`: stable home-body ID and authoritative radial surface geometry. Earlier normalized prototype/gravity notes below are historical.
 - Current source radius: 50,000 simulation units; this is a game-scale value, not a real-world Earth measurement.
 - A local surface tile spans 12 arc-length units, corresponding to 0.00024 rad at this radius.
 
 ## Consumers
-- `rendering/world_view.gd` reads the radius to position the city surface and fit the home-world overview.
-- `vehicles/rocket_flight.gd` reads the same radius and gravitational parameter for its temporary radial ascent/orbit model.
+- `rendering/world_view.gd` reads the radius to position the city surface and calculate local radial sagitta.
+- `terrain/underground_grid.gd` and `mining/surface_deposit_system.gd` derive sector coordinates from the same world definition.
+- Historical rocket-flight consumers are not part of the current D-024 city-only source checkpoint.
 
 Do not duplicate these values in consumers. Replace the prototype definition with data-driven body records when the authored celestial catalogue is implemented.
 
@@ -36,13 +37,13 @@ Last source revision: this PMCS update; CI validation pending.
 
 ## Post-reset city rebuild geometry — 2026-11-28 (source checkpoint; CI pending)
 
-The new source is \`world/home_world_definition.gd\`; it supersedes the earlier normalized prototype radius described above.
+The new source is `world/home_world_definition.gd`; it supersedes the earlier normalized prototype radius described above.
 
-- Starting body ID: \`home_world\`.
+- Starting body ID: `home_world`.
 - Simulation radius: 50,000 units (game-scale, not a real-world claim).
 - Local surface tile arc length: 12 units.
 - Tile angular interval: 0.00024 radians.
 - The city view is a local side-on/tangent projection of the radial surface. The sagitta comes from the same radius and absolute local surface X coordinate; it is not a separate flat world.
-- \`tile_to_angle\`, \`angle_to_tile\`, \`surface_to_local\`, \`local_to_angle\` and \`ground_sagitta\` are shared geometry functions used by placement and rendering.
+- `tile_to_angle`, `angle_to_tile`, `surface_to_local`, `local_to_angle` and `ground_sagitta` are shared geometry functions used by placement and rendering.
 - Only one home-world definition is authored. No moon, asteroid or target body catalogue has been created; there is no planet reveal or space UI during D-024.
-- Geometry regression checks are in \`tests/city_gate_smoke.gd\`. CI and Android visual validation remain pending.
+- Geometry regression checks are in `tests/city_gate_smoke.gd`. CI and Android visual validation remain pending.

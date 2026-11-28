@@ -36,6 +36,15 @@ func _run() -> void:
     var woodcutter_angle := World.tile_to_angle(14.0)
     _check(sim.can_place_at("woodcutter", woodcutter_angle), "new building can attach to connected public path")
     _check(sim.build_at("woodcutter", woodcutter_angle), "productive building begins construction")
+    var shaft_angle := World.tile_to_angle(18.0)
+    _check(sim.can_place_at("access_shaft", shaft_angle), "surface access shaft attaches beside the existing settlement")
+    _check(sim.build_at("access_shaft", shaft_angle), "surface access shaft begins a real building construction")
+    var shaft_id := ""
+    for building in sim.buildings:
+        if String(building.get("type", "")) == "access_shaft":
+            shaft_id = String(building.get("id", ""))
+    var shaft_sector: int = 18
+    _check(not sim.excavate_underground(shaft_sector, 1), "unfinished access shaft cannot open the underground")
     var starting_timber_deposit: Dictionary = sim.inspect_surface_deposit(woodcutter_angle, "timber")
     _check(float(starting_timber_deposit.get("remaining", 0.0)) > 0.0, "seeded surface sector contains a finite timber deposit")
     for day_index in range(3):
@@ -44,6 +53,23 @@ func _run() -> void:
     _check(timber_after > 45.0, "staffed wood production adds timber to the connected district")
     var remaining_timber_deposit: Dictionary = sim.inspect_surface_deposit(woodcutter_angle, "timber")
     _check(float(remaining_timber_deposit.get("remaining", 0.0)) < float(starting_timber_deposit.get("remaining", 0.0)), "surface extraction depletes the actual sector deposit")
+    var initial_underground_state: Dictionary = sim.get_underground_state()
+    _check(initial_underground_state.get("entrances", []).size() == 1, "completed access shaft creates the only surface entrance")
+    var shaft_entrance: Dictionary = initial_underground_state.get("entrances", [])[0]
+    shaft_sector = int(shaft_entrance.get("sector", -999))
+    _check(String(shaft_entrance.get("shaft_id", "")) == shaft_id, "surface entrance is bound to the completed shaft ID")
+    _check(sim.excavate_underground(shaft_sector, 1), "first underground cell requires and uses a completed shaft")
+    _check(not sim.excavate_underground(shaft_sector, 1), "an excavated cell cannot be excavated twice")
+    _check(sim.excavate_underground(shaft_sector, 2), "excavation can extend deeper from an adjacent connected cell")
+    _check(sim.excavate_underground(shaft_sector + 1, 1), "excavation can branch sideways from the connected passage")
+    _check(not sim.excavate_underground(shaft_sector + 20, 1), "disconnected underground cells cannot be created without access")
+    var underground_state: Dictionary = sim.get_underground_state()
+    _check(int(underground_state.get("cell_count", 0)) == 3, "underground passages have persistent logical cell identity")
+    _check(int(underground_state.get("max_depth_cells", 0)) > 12, "underground depth is data-driven and is not limited to twelve layers")
+    var underground_cell: Dictionary = sim.inspect_underground_cell(shaft_sector, 1)
+    _check(String(underground_cell.get("deposit_resource", "")) == "ore", "underground geological deposits are generated from world seed and cell coordinates")
+    var underground_extract: Dictionary = sim.extract_underground_deposit(shaft_sector, 1, 100000.0)
+    _check(float(underground_extract.get("amount", 0.0)) > 0.0 and float(underground_extract.get("remaining", 0.0)) <= 0.0001, "underground mineral deposits are finite and exhaustible")
 
     var lab_angle := World.tile_to_angle(-13.0)
     _check(sim.can_place_at("research_lab", lab_angle), "research institute is available without a circular prerequisite")
@@ -85,16 +111,26 @@ func _run() -> void:
     _check(not sim.get_governance_state().get("event", {}).is_empty(), "city event creates a choice rather than a silent bonus")
 
     var saved_deposit_remaining := float(sim.inspect_surface_deposit(woodcutter_angle, "timber").get("remaining", 0.0))
+    var saved_underground_cells: int = sim.get_underground_state().get("cells", []).size()
     var snapshot: Dictionary = sim.get_snapshot()
-    _check(int(snapshot.get("schema_version", 0)) == 4, "save schema includes persistent finite surface deposits")
+    _check(int(snapshot.get("schema_version", 0)) == 5, "save schema includes persistent surface and underground terrain state")
     var saved_day := int(snapshot.get("day", 0))
     sim.day = saved_day + 20
     _check(sim.restore_snapshot(snapshot), "versioned save snapshot restores")
     _check(sim.day == saved_day, "restore returns the same simulation day")
     _check(is_equal_approx(float(sim.inspect_surface_deposit(woodcutter_angle, "timber").get("remaining", 0.0)), saved_deposit_remaining), "save/load preserves remaining surface deposit quantities")
+    _check(sim.get_underground_state().get("cells", []).size() == saved_underground_cells, "save/load restores underground topology and excavated cells")
+    _check(sim.get_underground_state().get("entrances", []).size() == 1, "save/load preserves the completed surface access shaft")
+    _check(sim.demolish_building(shaft_id), "a completed access shaft can be demolished")
+    var abandoned_underground: Dictionary = sim.get_underground_state()
+    _check(abandoned_underground.get("entrances", []).is_empty(), "demolishing a shaft closes that surface access point")
+    _check(abandoned_underground.get("cells", []).size() == saved_underground_cells, "demolishing a shaft does not delete persistent underground passages")
+    _check(not sim.excavate_underground(shaft_sector, 3), "abandoned tunnels cannot be extended without a live shaft or another reachable access")
     var legacy := snapshot.duplicate(true)
     legacy["schema_version"] = 2
     _check(sim.restore_snapshot(legacy), "previous city schema remains migratable")
+    _check(sim.get_underground_state().get("entrances", []).size() == 1, "legacy snapshots reconstruct entrances from completed access shafts")
+    _check(sim.get_underground_state().get("cells", []).is_empty(), "legacy snapshots do not invent underground cells that were never saved")
 
     var finite_deposit_system = preload("res://mining/surface_deposit_system.gd").new()
     finite_deposit_system.reset(40721)

@@ -1,8 +1,8 @@
 # World view / rendering module
 
-> **HISTORICAL SOURCE NOTE — D-026 (2026-11-28):** the implementation paths and test files described in this document were removed from the current main tree by the PMCS-only reset. This document preserves the pre-reset presentation contract and observations as historical reference. No current renderer/UI source exists in the reset snapshot. Rebuild from D-023, D-025, D-027, MOBILE_UX.md, and CITY_PHASE.md; never restore the old implementation wholesale.
+> **HISTORICAL NOTE — D-026:** Sections describing the removed pre-reset renderer are preserved for design continuity only. The current renderer is the post-reset source checkpoint near the end of this document; use CURRENT_STATE.md for the latest verification status.
 
-Status: **SIDE-ON CITY VIEW (D-025) ACTIVE IN SOURCE; D-023 SPACE-SCALE REVEAL DEFERRED BY D-024; LOCAL HEADLESS TESTS PASS; CI AND DEVICE VALIDATION PENDING.**
+Status: **SIDE-ON CITY VIEW CI VERIFIED; explicit CITY_LOCAL / reserved SPACE_CONTEXT handoff CI verified; underground rendering integration pending CI; D-024 city-only scope remains active.**
 Decision references: D-016, D-017–D-019, D-022, D-023, D-024, D-025.
 Entry point: `rendering/world_view.gd`.
 
@@ -50,10 +50,10 @@ Presentation only. It displays the colony's radial surface and reads building/ci
 - The current starting-body definition contains only the home world. There is no celestial-body catalogue. Do not generate a fake body; add authored v1 body records before implementing target selection in the later space phase.
 - The current presentation intentionally does not expose rocket ascent/orbit/return or space controls. These remain dormant source, not part of the D-024 city phase.
 - Real sprites, streets, demolition, reduced-motion settings, accessible pan/zoom controls, and rendering/performance profiling on a phone remain future work.
-- Underground is only drawn as decorative strata; excavation (D-017–D-019) is not implemented.
+- The new underground renderer consumes excavated-cell read models in the same scene. Cell topology is owned by terrain; deep camera navigation/culling and large-network performance profiling remain incomplete.
 - Headless smoke tests verify states and wiring, not visual layout. A physical Android test is required.
 
-Last source revision: D-025 side-on city view; local headless tests pass; CI validation pending.
+Last source revision: post-reset side-on city view; base city/presentation tests pass in CI run 46188415591; underground drawing extension pending CI.
 
 
 ---
@@ -62,12 +62,12 @@ Last source revision: D-025 side-on city view; local headless tests pass; CI val
 
 The historical implementation section above describes the removed pre-reset renderer. Current source is a fresh initial rebuild.
 
-- \`rendering/world_view.gd\` is a full-screen Control created by the persistent GameScreen. It draws a side-on city using primitive shapes, a day/night sky, far/near hills, surface and simple underground strata, building silhouettes, and individual residents.
-- All building positions are read as body-relative angles from ColonySimulation. \`world/home_world_definition.gd\` is the single source of body radius and surface mapping.
+- `rendering/world_view.gd` is a full-screen Control created by the persistent GameScreen. It draws a side-on city using primitive shapes, a day/night sky, far/near hills, surface and simple underground strata, building silhouettes, and individual residents.
+- All building positions are read as body-relative angles from ColonySimulation. `world/home_world_definition.gd` is the single source of body radius and surface mapping.
 - Current body radius is 50,000 simulation units. A local tile spans 12 simulation units, or 0.00024 radians. At the city view scale the ground sagitta is shallow; the projection remains a patch of the authoritative radial surface rather than a separate flat world.
 - Touch and mouse gestures support pan, pinch/wheel zoom, tap selection, citizen/building inspect and placement.
-- Presentation context is explicit: \`CITY_LOCAL\` and a reserved \`SPACE_CONTEXT\`. Only CITY_LOCAL is entered by current gameplay. The UI adapter hides city panels and ignores their input when another context is supplied. No space content/control is implemented or exposed in D-024.
+- Presentation context is explicit: `CITY_LOCAL` and a reserved `SPACE_CONTEXT`. Only CITY_LOCAL is entered by current gameplay. The UI adapter hides city panels and ignores their input when another context is supplied. No space content/control is implemented or exposed in D-024.
 - The full planet is intentionally not visible during the current city phase. No launch, orbit or celestial-body reveal exists in the current rebuilt source.
 - Art uses code-drawn primitive shapes; it does not add custom image assets. Final art remains user's responsibility and 32×32 px limit.
 
-CI parse, draw smoke and Android device validation remain pending.
+Base city and presentation context passed CI run 46188415591; finite surface mining passed run 46189214609. The latest underground rendering extension awaits CI. Physical Android device validation remains pending.

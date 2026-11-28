@@ -1,0 +1,7 @@
+{
+  "surface_cell_arc_length": 12.0,
+  "underground_cell_depth": 12.0,
+  "max_depth_cells": 512,
+  "deposit_generation_version": 1,
+  "notes": "Cell size and depth limits are tunable profile values. Profile local excavation and save memory on Android ARM64 before changing the limits."
+}

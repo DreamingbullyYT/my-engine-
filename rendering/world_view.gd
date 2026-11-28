@@ -19,6 +19,7 @@ const ZOOM_MAX := 2.4
 var _buildings: Array[Dictionary] = []
 var _citizens: Array[Dictionary] = []
 var _catalog: Dictionary = {}
+var _underground_cells: Array[Dictionary] = []
 var _day_fraction := 0.2
 var _camera_x := 0.0
 var _zoom := 1.0
@@ -42,10 +43,14 @@ func _ready() -> void:
     set_process(true)
     queue_redraw()
 
-func set_world(buildings: Array, citizens: Array, catalog: Dictionary, day_fraction: float) -> void:
+func set_world(buildings: Array, citizens: Array, catalog: Dictionary, day_fraction: float, underground_cells: Array = []) -> void:
     _buildings = buildings.duplicate(true)
     _citizens = citizens.duplicate(true)
     _catalog = catalog.duplicate(true)
+    _underground_cells.clear()
+    for cell in underground_cells:
+        if cell is Dictionary:
+            _underground_cells.append(cell.duplicate(true))
     _day_fraction = day_fraction
     if not _placement_type.is_empty() and not is_nan(_ghost_angle):
         placement_changed.emit(_is_ghost_valid())
@@ -83,6 +88,9 @@ func set_presentation_context(context: int) -> void:
 
 func get_camera_zoom() -> float:
     return _zoom
+
+func get_underground_cell_count() -> int:
+    return _underground_cells.size()
 
 func _process(delta: float) -> void:
     _redraw_time += delta
@@ -273,6 +281,7 @@ func _draw() -> void:
     _draw_sky(daylight, night)
     _draw_hills(daylight)
     _draw_ground(daylight)
+    _draw_underground()
     _draw_buildings(daylight)
     _draw_citizens(daylight)
     _draw_placement()
@@ -324,6 +333,44 @@ func _draw_ground(daylight: float) -> void:
     for layer in range(3):
         var y_offset := 18.0 + float(layer) * 17.0
         draw_line(Vector2(0, size.y * 0.69 + y_offset), Vector2(size.x, size.y * 0.69 + y_offset), Color(0.46 - layer * 0.08, 0.3, 0.19, 0.45), 2.0)
+
+func _draw_underground() -> void:
+    if _underground_cells.is_empty():
+        return
+    var cell_centers: Dictionary = {}
+    for cell in _underground_cells:
+        var sector := int(cell.get("sector", 0))
+        var depth := int(cell.get("depth", 0))
+        var local_x := World.surface_to_local(World.tile_to_angle(float(sector))).x
+        var screen_x := size.x * 0.5 + (local_x - _camera_x) * _zoom
+        var ground_y := _ground_screen_y(local_x)
+        var depth_spacing := maxf(8.0, 14.0 * _zoom)
+        cell_centers["%d:%d" % [sector, depth]] = Vector2(screen_x, ground_y + float(depth) * depth_spacing)
+
+    for cell in _underground_cells:
+        var sector := int(cell.get("sector", 0))
+        var depth := int(cell.get("depth", 0))
+        var center: Vector2 = cell_centers["%d:%d" % [sector, depth]]
+        var right_key := "%d:%d" % [sector + 1, depth]
+        var lower_key := "%d:%d" % [sector, depth + 1]
+        if cell_centers.has(right_key):
+            draw_line(center, cell_centers[right_key], Color(0.055, 0.095, 0.11, 0.98), maxf(3.0, 5.0 * _zoom), true)
+        if cell_centers.has(lower_key):
+            draw_line(center, cell_centers[lower_key], Color(0.055, 0.095, 0.11, 0.98), maxf(3.0, 5.0 * _zoom), true)
+
+    for cell in _underground_cells:
+        var sector := int(cell.get("sector", 0))
+        var depth := int(cell.get("depth", 0))
+        var center: Vector2 = cell_centers["%d:%d" % [sector, depth]]
+        if center.x < -80.0 or center.x > size.x + 80.0 or center.y > size.y + 60.0:
+            continue
+        var width := maxf(7.0, World.TILE_ARC_LENGTH * 0.8 * _zoom)
+        var height := maxf(6.0, 9.0 * _zoom)
+        var box := Rect2(center - Vector2(width * 0.5, height * 0.5), Vector2(width, height))
+        draw_rect(box, Color(0.055, 0.095, 0.11, 0.98))
+        draw_rect(box, Color(0.42, 0.51, 0.46, 0.9), false, maxf(1.0, _zoom))
+        if not String(cell.get("deposit_resource", "")).is_empty() and float(cell.get("deposit_remaining", 0.0)) > 0.0:
+            draw_circle(center, maxf(1.5, 2.2 * _zoom), Color(0.74, 0.69, 0.42, 0.95))
 
 func _draw_buildings(daylight: float) -> void:
     for building in _buildings:

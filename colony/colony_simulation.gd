@@ -18,6 +18,7 @@ const PopulationScript = preload("res://colony/population_system.gd")
 const AnalyticsScript = preload("res://colony/analytics_system.gd")
 const TutorialScript = preload("res://colony/tutorial_system.gd")
 const SurfaceDepositsScript = preload("res://mining/surface_deposit_system.gd")
+const UndergroundGridScript = preload("res://terrain/underground_grid.gd")
 
 const DAY_LENGTH_SECONDS := 75.0
 const STARTER_NAMES := ["Mira","Noah","Iris","Leo","Ada","Milo","Sana","Theo","Rhea","Arin","Lina","Kai"]
@@ -52,6 +53,8 @@ var _population
 var _analytics
 var _tutorial
 var _surface_deposits
+var _underground
+var _terrain_config: Dictionary = {}
 
 func _init() -> void:
     _ledger = LedgerScript.new()
@@ -65,6 +68,7 @@ func _init() -> void:
     _analytics = AnalyticsScript.new()
     _tutorial = TutorialScript.new()
     _surface_deposits = SurfaceDepositsScript.new()
+    _underground = UndergroundGridScript.new()
 
 func _ready() -> void:
     _load_definitions()
@@ -81,6 +85,8 @@ func _load_definitions() -> void:
     resource_catalog = _read_json("res://colony/data/resources.json").get("resources", {})
     recipe_catalog = _read_json("res://colony/data/recipes.json").get("recipes", {})
     technology_catalog = _read_json("res://colony/data/technology.json").get("technologies", {})
+    _terrain_config = _read_json("res://terrain/data/terrain_config.json")
+    _underground.configure(_terrain_config)
     service_catalog.clear()
     for building_id in building_catalog:
         var definition: Dictionary = building_catalog[building_id]
@@ -105,6 +111,7 @@ func start_new_game(seed_value: int = 40721) -> void:
     day_fraction = 0.0
     id_sequence = 100
     _surface_deposits.reset(world_seed)
+    _underground.reset(world_seed)
     citizens.clear()
     buildings.clear()
     _research = ResearchScript.new()
@@ -344,7 +351,11 @@ func demolish_building(building_id: String) -> bool:
             buildings.insert(index, removed)
             _set_message("Free storage space before demolishing this building.")
             return false
-    var definition: Dictionary = building_catalog.get(String(removed.get("type", "")), {})
+    var removed_type := String(removed.get("type", ""))
+    if removed_type == "access_shaft" and bool(removed.get("operational", false)):
+        var removed_sector: int = _underground.sector_for_angle(float(removed.get("angle", 0.0)))
+        _underground.remove_surface_entrance(removed_sector, building_id)
+    var definition: Dictionary = building_catalog.get(removed_type, {})
     for resource_id in definition.get("cost", {}):
         _ledger.deposit(buildings, district, String(resource_id), float(definition["cost"][resource_id]) * 0.35)
     _routes.assign_districts(buildings)
@@ -392,8 +403,18 @@ func relocate_building(building_id: String, new_angle: float) -> bool:
         return false
     if not _routes.is_accessible(new_angle, float(building.get("width_tiles", 1.0)), copy):
         return false
+    var old_angle := float(building.get("angle", World.CITY_CENTER_ANGLE))
+    var is_shaft := String(building.get("type", "")) == "access_shaft" and bool(building.get("operational", false))
+    var old_sector: int = _underground.sector_for_angle(old_angle) if is_shaft else 0
+    var new_sector: int = _underground.sector_for_angle(new_angle) if is_shaft else 0
+    if is_shaft and new_sector != old_sector and _underground.has_entrance(new_sector):
+        _set_message("Another access shaft already occupies that underground sector.")
+        return false
     building["angle"] = new_angle
     buildings[index] = building
+    if is_shaft and new_sector != old_sector:
+        _underground.remove_surface_entrance(old_sector, building_id)
+        _underground.create_surface_entrance(new_sector, building_id)
     _routes.assign_districts(buildings)
     _set_message("Building relocated.")
     changed.emit()
@@ -460,6 +481,9 @@ func advance_day() -> void:
             building["construction_days_remaining"] = remaining
             if remaining == 0:
                 building["operational"] = true
+                if String(building.get("type", "")) == "access_shaft":
+                    var shaft_sector: int = _underground.sector_for_angle(float(building.get("angle", 0.0)))
+                    _underground.create_surface_entrance(shaft_sector, String(building.get("id", "")))
         var condition := maxf(0.0, float(building.get("condition", 1.0)) - 0.001)
         building["condition"] = condition
         if condition < 0.25:
@@ -605,6 +629,8 @@ func get_building_report(building_id: String) -> Dictionary:
         "status": production_status, "inventory": stock, "inputs": recipe.get("inputs", {}),
         "outputs": recipe.get("outputs", {}), "cost": definition.get("cost", {}),
         "deposit": deposit_info,
+        "underground_sector": _underground.sector_for_angle(float(building.get("angle", 0.0))) if String(building.get("type", "")) == "access_shaft" else -1,
+        "underground_entrance": _underground.has_surface_entrance(_underground.sector_for_angle(float(building.get("angle", 0.0))), building_id) if String(building.get("type", "")) == "access_shaft" else false,
         "service_need": String(definition.get("service_need", "")), "district_id": district,
         "angle": float(building.get("angle", 0.0))
     }
@@ -647,6 +673,35 @@ func inspect_surface_deposit(angle: float, resource_id: String) -> Dictionary:
     var sector: int = _surface_deposits.sector_for_angle(angle)
     return _surface_deposits.inspect(sector, resource_id)
 
+func get_underground_state() -> Dictionary:
+    var cells: Array[Dictionary] = _underground.get_all_cells()
+    var entrances: Array[Dictionary] = _underground.get_entrances()
+    var frontier: Array[Dictionary] = _underground.get_frontier_cells()
+    return {
+        "cells": cells,
+        "entrances": entrances,
+        "frontier": frontier,
+        "cell_count": cells.size(),
+        "max_depth_cells": _underground.max_depth_cells,
+        "depth_cell_units": _underground.depth_cell_units
+    }
+
+func excavate_underground(sector: int, depth: int) -> bool:
+    var result: Dictionary = _underground.excavate(sector, depth)
+    if not bool(result.get("success", false)):
+        _set_message(String(result.get("reason", "Excavation could not be completed.")))
+        return false
+    var cell: Dictionary = result.get("cell", {})
+    _set_message("Excavated underground cell %d / depth %d." % [int(cell.get("sector", sector)), int(cell.get("depth", depth))])
+    changed.emit()
+    return true
+
+func inspect_underground_cell(sector: int, depth: int) -> Dictionary:
+    return _underground.get_cell(sector, depth)
+
+func extract_underground_deposit(sector: int, depth: int, amount: float) -> Dictionary:
+    return _underground.extract_deposit(sector, depth, amount)
+
 func replay_tutorial() -> void:
     _tutorial.replay()
     changed.emit()
@@ -666,8 +721,9 @@ func set_city_name(value: String) -> void:
 
 func get_snapshot() -> Dictionary:
     return {
-        "schema_version": 4, "world_seed": world_seed, "city_name": city_name, "day": day,
+        "schema_version": 5, "world_seed": world_seed, "city_name": city_name, "day": day,
         "surface_deposits": _surface_deposits.get_snapshot(),
+        "underground": _underground.get_snapshot(),
         "id_sequence": id_sequence, "citizens": citizens.duplicate(true), "buildings": buildings.duplicate(true),
         "research": _research.get_snapshot(), "governance": {
             "policies": _governance.policies.duplicate(true), "delegation_level": _governance.delegation_level,
@@ -680,7 +736,7 @@ func get_snapshot() -> Dictionary:
 
 func restore_snapshot(snapshot: Dictionary) -> bool:
     var version := int(snapshot.get("schema_version", 1))
-    if version < 1 or version > 4:
+    if version < 1 or version > 5:
         return false
     var restored_seed := int(snapshot.get("world_seed", 40721))
     var restored_deposits = SurfaceDepositsScript.new()
@@ -689,6 +745,13 @@ func restore_snapshot(snapshot: Dictionary) -> bool:
             return false
     else:
         restored_deposits.reset(restored_seed)
+    var restored_underground = UndergroundGridScript.new()
+    restored_underground.configure(_terrain_config)
+    if version >= 5 and snapshot.has("underground"):
+        if not restored_underground.restore_snapshot(snapshot.get("underground", {})):
+            return false
+    else:
+        restored_underground.reset(restored_seed)
     world_seed = restored_seed
     _surface_deposits = restored_deposits
     city_name = String(snapshot.get("city_name", "New Horizon"))
@@ -719,6 +782,24 @@ func restore_snapshot(snapshot: Dictionary) -> bool:
             buildings[warehouse_index]["inventory"] = snapshot.get("resources", {}).duplicate(true)
     if buildings.is_empty() or citizens.is_empty():
         return false
+    if version < 5:
+        for building in buildings:
+            if String(building.get("type", "")) == "access_shaft" and bool(building.get("operational", false)):
+                var sector: int = restored_underground.sector_for_angle(float(building.get("angle", 0.0)))
+                restored_underground.create_surface_entrance(sector, String(building.get("id", "")))
+    else:
+        for entrance in restored_underground.get_entrances():
+            var shaft_found := false
+            for building in buildings:
+                if String(building.get("id", "")) == String(entrance.get("shaft_id", "")) and String(building.get("type", "")) == "access_shaft" and bool(building.get("operational", false)):
+                    var expected_sector: int = restored_underground.sector_for_angle(float(building.get("angle", 0.0)))
+                    if expected_sector != int(entrance.get("sector", -999)):
+                        return false
+                    shaft_found = true
+                    break
+            if not shaft_found:
+                return false
+    _underground = restored_underground
     _research.restore_snapshot(snapshot.get("research", {}))
     var governance: Dictionary = snapshot.get("governance", {})
     _governance.policies = governance.get("policies", _governance.policies).duplicate(true)

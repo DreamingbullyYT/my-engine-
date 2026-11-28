@@ -96,7 +96,7 @@ func _create_bottom_bar() -> void:
         _refresh_build_cards()
     )
     _tabs_content.add_child(category_picker)
-    for tab in ["Build","Residents","Research","Policies","Reports","Tutorial","Settings"]:
+    for tab in ["Build","Underground","Residents","Research","Policies","Reports","Tutorial","Settings"]:
         var button := _make_button(_tab_label(tab), func(): _show_tab(tab), tab == "Build")
         button.custom_minimum_size.x = 100.0
         _tabs_content.add_child(button)
@@ -155,7 +155,8 @@ func _create_toast() -> void:
 func _refresh() -> void:
     if not is_instance_valid(_world_view):
         return
-    _world_view.set_world(ColonySimulation.buildings, ColonySimulation.citizens, ColonySimulation.building_catalog, ColonySimulation.day_fraction)
+    var underground_state: Dictionary = ColonySimulation.get_underground_state()
+    _world_view.set_world(ColonySimulation.buildings, ColonySimulation.citizens, ColonySimulation.building_catalog, ColonySimulation.day_fraction, underground_state.get("cells", []))
     _refresh_top()
     if _active_tab == "Build":
         _refresh_build_cards()
@@ -280,6 +281,9 @@ func _show_building_inspector(building_id: String) -> void:
     var deposit: Dictionary = report.get("deposit", {})
     if not deposit.is_empty():
         _add_text("Local %s deposit: %s remaining" % [String(deposit.get("resource", "")).capitalize(), _format_number(float(deposit.get("remaining", 0.0)))])
+    if String(report.get("type", "")) == "access_shaft":
+        _add_text("Underground connection: %s" % ("Open" if bool(report.get("underground_entrance", false)) else "Under construction"))
+        _add_text("Sector: %d" % int(report.get("underground_sector", -1)))
     _add_button(_t("UPGRADE_BUILDING"), func(): ColonySimulation.upgrade_building(building_id))
     _add_button(_t("REPAIR_BUILDING"), func(): ColonySimulation.repair_building(building_id))
     if _demolish_armed:
@@ -358,6 +362,8 @@ func _show_tab(tab: String) -> void:
     _side_panel.visible = true
     _clear_side()
     match tab:
+        "Underground":
+            _show_underground_tab()
         "Residents":
             _show_residents_tab()
         "Research":
@@ -371,6 +377,60 @@ func _show_tab(tab: String) -> void:
         "Settings":
             _show_settings_tab()
     _refresh_build_cards()
+
+func _show_underground_tab() -> void:
+    _add_heading(_t("UNDERGROUND_NETWORK"))
+    var state: Dictionary = ColonySimulation.get_underground_state()
+    var entrances: Array = state.get("entrances", [])
+    var cells: Array = state.get("cells", [])
+    var frontier: Array = state.get("frontier", [])
+    _add_text("%d excavated cells · %d access shafts" % [cells.size(), entrances.size()])
+    _add_text("Passages are stable. Digging is uniform and uses no support beams or collapse simulation.")
+    if entrances.is_empty():
+        _add_text("Build an Access Shaft from the Infrastructure category to open the first underground entrance.")
+        if ColonySimulation.can_build("access_shaft"):
+            _add_button("Place Access Shaft", func():
+                _category = "infrastructure"
+                _show_tab("Build")
+                _start_placement("access_shaft")
+            , true)
+    else:
+        _add_heading(_t("ACCESS_SHAFTS"))
+        for entrance_variant in entrances:
+            var entrance: Dictionary = entrance_variant
+            _add_text("Sector %d · %s" % [int(entrance.get("sector", 0)), String(entrance.get("shaft_id", ""))])
+    _add_heading(_t("EXCAVATED_PASSAGES"))
+    if cells.is_empty():
+        _add_text("No passages yet. Dig the first cell below a completed shaft.")
+    else:
+        for cell_variant in cells:
+            var cell: Dictionary = cell_variant
+            var resource_id := String(cell.get("deposit_resource", ""))
+            var deposit_text := ""
+            if not resource_id.is_empty() and float(cell.get("deposit_remaining", 0.0)) > 0.0:
+                deposit_text = " · %s %d left" % [resource_id.capitalize(), int(round(float(cell.get("deposit_remaining", 0.0))))]
+            _add_text("Sector %d · depth %d%s" % [int(cell.get("sector", 0)), int(cell.get("depth", 0)), deposit_text])
+    _add_heading(_t("CONNECTED_EXCAVATION"))
+    if frontier.is_empty():
+        _add_text("No accessible excavation frontier is available.")
+    else:
+        for option_variant in frontier:
+            var option: Dictionary = option_variant
+            var sector_value := int(option.get("sector", 0))
+            var depth_value := int(option.get("depth", 1))
+            _add_button("Excavate sector %d · depth %d" % [sector_value, depth_value],
+                Callable(self, "_on_excavate_pressed").bind(sector_value, depth_value))
+    _add_button(_t("CLOSE"), func():
+        _side_panel.visible = false
+        _active_tab = "Build"
+        _refresh_build_cards()
+    )
+
+func _on_excavate_pressed(sector: int, depth: int) -> void:
+    if ColonySimulation.excavate_underground(sector, depth):
+        _show_tab("Underground")
+    else:
+        _show_toast(ColonySimulation.message)
 
 func _show_residents_tab() -> void:
     _add_heading(_t("RESIDENTS"))
@@ -563,7 +623,7 @@ func _tab_label(tab: String) -> String:
 func _t(key: String) -> String:
     var ro := LocaleService.current_locale == "ro"
     var translations := {
-        "ALL":["Toate","All"],"BUILD":["Construire","Build"],"RESIDENTS":["Locuitori","Residents"],"RESEARCH":["Cercetare","Research"],"POLICIES":["Politici","Policies"],"REPORTS":["Rapoarte","Reports"],"TUTORIAL":["Tutorial","Tutorial"],"SETTINGS":["Setări","Settings"],"SAVE":["Salvează","Save"],"POP":["Populație","Pop"],"DAY":["Ziua","Day"],"NO_BUILDINGS":["Nicio clădire în această categorie.","No buildings in this category."],"TAP_TO_PLACE":["Atinge solul pentru amplasare.","Tap the ground to place."],"WORKERS":["Lucrători","Workers"],"CONDITION":["Stare","Condition"],"UPGRADE":["Îmbunătățire","Upgrade"],"CONSTRUCTION":["Construcție zile","Construction days"],"INPUTS":["Intrări","Inputs"],"OUTPUTS":["Ieșiri","Outputs"],"LOCAL_STOCK":["Stoc local","Local stock"],"UPGRADE_BUILDING":["Îmbunătățește","Upgrade building"],"REPAIR_BUILDING":["Repară","Repair building"],"CONFIRM_DEMOLISH":["Confirmă demolarea","Confirm demolition"],"DEMOLISH":["Demolare","Demolish"],"CLOSE":["Închide","Close"],"AGE":["Vârstă","Age"],"HOME":["Locuință","Home"],"WORKPLACE":["Loc de muncă","Workplace"],"HEALTH":["Sănătate","Health"],"HAPPINESS":["Fericire","Happiness"],"NEEDS":["Nevoi","Needs"],"HAPPINESS_FACTORS":["Factori fericire","Happiness factors"],"UNASSIGNED":["Nealocat","Unassigned"],"SEARCH_RESIDENTS":["Caută locuitori","Search residents"],"ACTIVE_RESEARCH":["Cercetare activă","Active research"],"SELECT_RESEARCH":["Alege o ramură de cercetare.","Select a research branch."],"NO_RESEARCH":["Nicio cercetare disponibilă.","No research available."],"CITY_POLICIES":["Politici urbane","City policies"],"MAYOR":["Primar","Mayor"],"DELEGATION":["Nivel delegare","Delegation level"],"FACTIONS":["Grupuri de interes","Interest groups"],"PROPOSE_EVENT":["Propune un eveniment","Propose an event"],"CITY_REPORT":["Raport oraș","City report"],"HOUSING":["Locuire","Housing"],"EMPLOYMENT":["Ocupare","Employment"],"AVERAGE_HAPPINESS":["Fericire medie","Average happiness"],"SEVEN_DAY_FORECAST":["Prognoză 7 zile","Seven-day forecast"],"IN_7_DAYS":["în 7 zile","in 7 days"],"BOTTLENECKS":["Blocaje","Bottlenecks"],"NO_ACTIVE_BOTTLENECKS":["Nu sunt blocaje active.","No active bottlenecks."],"TUTORIAL_COMPLETE":["Tutorial complet. Sandbox-ul este liber.","Tutorial complete. The sandbox is unrestricted."],"REPLAY_TUTORIAL":["Reia tutorialul","Replay tutorial"],"SKIP_TUTORIAL":["Sari peste tutorial","Skip tutorial"],"CITY_NAME":["Numele orașului","City name"],"APPLY_NAME":["Aplică numele","Apply name"],"LANGUAGE":["Limbă","Language"],"SAVE_SYSTEM":["Sistem salvare","Save system"],"SAVE_NOW":["Salvează acum","Save now"],"LOAD_SAVE":["Încarcă salvarea","Load save"]
+        "ALL":["Toate","All"],"BUILD":["Construire","Build"],"UNDERGROUND":["Subteran","Underground"],"RESIDENTS":["Locuitori","Residents"],"RESEARCH":["Cercetare","Research"],"POLICIES":["Politici","Policies"],"REPORTS":["Rapoarte","Reports"],"TUTORIAL":["Tutorial","Tutorial"],"SETTINGS":["Setări","Settings"],"SAVE":["Salvează","Save"],"POP":["Populație","Pop"],"DAY":["Ziua","Day"],"NO_BUILDINGS":["Nicio clădire în această categorie.","No buildings in this category."],"TAP_TO_PLACE":["Atinge solul pentru amplasare.","Tap the ground to place."],"WORKERS":["Lucrători","Workers"],"CONDITION":["Stare","Condition"],"UPGRADE":["Îmbunătățire","Upgrade"],"CONSTRUCTION":["Construcție zile","Construction days"],"INPUTS":["Intrări","Inputs"],"OUTPUTS":["Ieșiri","Outputs"],"LOCAL_STOCK":["Stoc local","Local stock"],"UNDERGROUND_NETWORK":["Rețea subterană","Underground network"],"ACCESS_SHAFTS":["Puțuri de acces","Access shafts"],"EXCAVATED_PASSAGES":["Tuneluri excavate","Excavated passages"],"CONNECTED_EXCAVATION":["Extindere conectată","Connected excavation"],"UPGRADE_BUILDING":["Îmbunătățește","Upgrade building"],"REPAIR_BUILDING":["Repară","Repair building"],"CONFIRM_DEMOLISH":["Confirmă demolarea","Confirm demolition"],"DEMOLISH":["Demolare","Demolish"],"CLOSE":["Închide","Close"],"AGE":["Vârstă","Age"],"HOME":["Locuință","Home"],"WORKPLACE":["Loc de muncă","Workplace"],"HEALTH":["Sănătate","Health"],"HAPPINESS":["Fericire","Happiness"],"NEEDS":["Nevoi","Needs"],"HAPPINESS_FACTORS":["Factori fericire","Happiness factors"],"UNASSIGNED":["Nealocat","Unassigned"],"SEARCH_RESIDENTS":["Caută locuitori","Search residents"],"ACTIVE_RESEARCH":["Cercetare activă","Active research"],"SELECT_RESEARCH":["Alege o ramură de cercetare.","Select a research branch."],"NO_RESEARCH":["Nicio cercetare disponibilă.","No research available."],"CITY_POLICIES":["Politici urbane","City policies"],"MAYOR":["Primar","Mayor"],"DELEGATION":["Nivel delegare","Delegation level"],"FACTIONS":["Grupuri de interes","Interest groups"],"PROPOSE_EVENT":["Propune un eveniment","Propose an event"],"CITY_REPORT":["Raport oraș","City report"],"HOUSING":["Locuire","Housing"],"EMPLOYMENT":["Ocupare","Employment"],"AVERAGE_HAPPINESS":["Fericire medie","Average happiness"],"SEVEN_DAY_FORECAST":["Prognoză 7 zile","Seven-day forecast"],"IN_7_DAYS":["în 7 zile","in 7 days"],"BOTTLENECKS":["Blocaje","Bottlenecks"],"NO_ACTIVE_BOTTLENECKS":["Nu sunt blocaje active.","No active bottlenecks."],"TUTORIAL_COMPLETE":["Tutorial complet. Sandbox-ul este liber.","Tutorial complete. The sandbox is unrestricted."],"REPLAY_TUTORIAL":["Reia tutorialul","Replay tutorial"],"SKIP_TUTORIAL":["Sari peste tutorial","Skip tutorial"],"CITY_NAME":["Numele orașului","City name"],"APPLY_NAME":["Aplică numele","Apply name"],"LANGUAGE":["Limbă","Language"],"SAVE_SYSTEM":["Sistem salvare","Save system"],"SAVE_NOW":["Salvează acum","Save now"],"LOAD_SAVE":["Încarcă salvarea","Load save"]
     }
     if translations.has(key):
         return String(translations[key][0] if ro else translations[key][1])
