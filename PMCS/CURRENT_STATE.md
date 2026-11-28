@@ -204,3 +204,10 @@ D-026 reset was followed by the first source reconstruction commit. This checkpo
 - The city script did not parse because Godot 4.7 treats Variant-based \`:=\` inference as an error. Explicit result types were added for district IDs, ledger deposits, research/governance results, production/service/population dictionaries and booleans.
 - \`route_system.gd\` also inferred the queued BFS node ID from \`Array.pop_front()\` as Variant; it is now explicitly typed as String.
 - No city smoke test or presentation smoke test passed on that run; Android APK export was skipped. The new commit is another parse-fix attempt and must be validated by the next Actions run.
+
+
+## Geometry assertion correction — 2026-11-28
+
+- Static review found the smoke test placed the 4-tile sawmill at -17.5 tiles next to a 4-tile research institute centred at -13 tiles; their footprints overlap by 0.5 tiles.
+- Moved the test sawmill centre to -18 tiles. Its footprint now clears the research building by 1 tile, remains within the route system's 1.05-tile connection threshold, and still exercises a connected industrial extension.
+- This is a test-fixture correction, not a change to game placement rules. CI validation remains pending.

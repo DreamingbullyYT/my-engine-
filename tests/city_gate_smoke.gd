@@ -51,7 +51,7 @@ func _run() -> void:
     var research_state: Dictionary = sim.get_research_state()
     _check("materials_processing" in research_state.get("completed", []), "multi-day research unlock completes")
 
-    var sawmill_angle := World.tile_to_angle(-17.5)
+    var sawmill_angle := World.tile_to_angle(-18.0)
     _check(sim.can_build("sawmill"), "technology unlock exposes industrial processing")
     _check(sim.can_place_at("sawmill", sawmill_angle), "sawmill placement uses radial surface footprint")
     _check(sim.build_at("sawmill", sawmill_angle), "multi-stage production facility can be constructed")
