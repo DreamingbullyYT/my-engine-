@@ -1,5 +1,0 @@
-/godot-cpp/
-/build/
-/.sconsign.dblite
-/bin/android/*.so
-/bin/linux/*.so

@@ -91,3 +91,19 @@ The main gameplay view is a single continuous world camera. Do not make separate
 - The world and all game systems continue to use their normal simulation/time policy while the camera moves. Camera scale is presentation only, not a gameplay tick or loading transition.
 
 This is an approved interaction/product requirement. Exact zoom ranges, transition duration, and thresholds remain subject to Android device testing and profiling.
+
+
+## UI contextual de oraș și handoff spațial viitor — D-027
+
+Interfața orașului este un overlay contextual pentru scară urbană, nu un HUD permanent care trebuie să rămână deasupra fiecărei scări a camerei.
+
+- În contextul orașului/localității arătăm statusul urban, acțiunile de construire/plasare, inspectoarele clădirilor/cetățenilor și analiticele coloniei.
+- În faza D-024, camera rămâne locală în oraș și nu există HUD spațial jucabil, editor de rachete, acțiune de lansare, hartă orbitală sau comenzi spațiale.
+- După City Completion Gate și implementarea reală a spațiului jucabil, intrarea în contextul de zbor/orbită ascunde automat prin fade HUD-ul exclusiv de oraș, bara de construcție, ghost-ul de plasare și panourile urbane. Interfața spațială potrivită contextului poate deveni vizibilă.
+- Schimbarea are loc în aceeași lume/sesiune persistentă D-023. Nu încărcăm altă scenă/simulare, nu reîncărcăm colonia și nu tratăm schimbarea UI drept tick de simulare.
+- Folosim un semnal/o stare explicită de context de prezentare deținută de limita world-view/application. UI răspunde la ea; UI nu deduce contextul din poziția pixelilor sau din propria stare de cameră.
+- Controalele ascunse nu mai primesc input. Revenirea în oraș restaurează interfața fără să schimbe datele autoritare ale coloniei.
+- Indicatorii comuni pot rămâne numai dacă sunt relevanți în ambele contexte. Inspectoarele și acțiunile de construcție urbane nu se suprapun peste controalele spațiale.
+- Suportăm reduced motion, safe areas, schimbări de orientare, întrerupere/reversibilitate și ținte tactile.
+
+Numele stărilor, pragurile tranziției și temporizarea animației sunt decizii de implementare pentru integrarea spațială ulterioară; nu le inventăm în faza exclusiv urbană.

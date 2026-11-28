@@ -298,3 +298,33 @@ Status: ACCEPTED — 2026-11-28 (user request: the city should look and play lik
 - The day/night clock is presentation-only for now and does not affect simulation rules.
 - Space controls stay hidden (D-024).
 
+
+
+## D-026 — Checkpoint de resetare a sursei: PMCS-only
+Status: ACCEPTED — 2026-11-28 (instrucțiune explicită a utilizatorului).
+Arborele curent al sursei de pe main este redus intenționat la directorul PMCS/ complet. Toate fișierele și directoarele din afara PMCS/ sunt eliminate din snapshot-ul curent, astfel încât implementarea următoare să fie reconstruită din cerințele scrise și din audit, nu să moștenească prototipul existent ca bază implicită.
+
+Aceasta este o decizie privind starea repository-ului, nu o schimbare a viziunii engine/joc. Istoricul Git nu este șters: codul anterior rămâne în commit-uri istorice pentru inspecție, dar nu este implementarea curentă și nu trebuie restaurat în bloc. Păstrăm toate documentele PMCS, inclusiv hărțile de cod și notele modulelor, marcând explicit descrierile/hărțile dependente de sursă ca istorice până la recrearea codului.
+
+Consecințe:
+- main rămâne singura ramură activă; schimbările normale se fac direct pe main conform AI_RULES.md.
+- Codul viitor este nou și se implementează pe baza PMCS, cu teste focalizate și actualizări PMCS.
+- Nu se poate declara build/APK curent din arborele PMCS-only. Proiectul Godot, extensia, codul de joc, testele și workflow-urile trebuie recreate înainte de noi dovezi CI.
+- Commit-urile și CI istorice rămân etichetate ca istorice; niciun build vechi nu validează arborele resetat.
+- Nu ștergem, nu aplatizăm și nu rescriem PMCS în cadrul acestui checkpoint.
+
+## D-027 — UI contextual de oraș care cedează automat locul spațiului
+Status: ACCEPTED — 2026-11-28 (instrucțiune explicită a utilizatorului).
+Dream Engine are o interfață originală pentru oraș în faza de colonie. Când viitoarea vedere continuă a lumii intră într-un context spațial jucabil, comenzile și panourile exclusiv urbane se ascund automat/se estompează, iar interfața relevantă pentru spațiu poate apărea. Este o tranziție între contexte UI în aceeași lume/sesiune persistentă, nu o schimbare către o scenă spațială independentă sau o simulare duplicată.
+
+Reguli:
+- Păstrăm sesiunea persistentă unică D-023 și modularitatea D-022.
+- UI-ul orașului consumă date de prezentare din colony/world și trimite comenzi prin contracte explicite; nu deține simularea, clădirile, camera sau identitatea entităților.
+- Pe durata D-024, toate comenzile spațiale jucabile rămân absente. Handoff-ul contextual este cerință arhitecturală/UI pentru faza spațială ulterioară, nu permisiune de implementare anticipată.
+- Controalele ascunse nu mai primesc input. La revenirea în oraș, interfața se restaurează previzibil, fără duplicarea sau resetarea coloniei.
+- Indicatorii globali rămân numai dacă sunt utili în ambele contexte; bara de construcție, inspectoarele urbane și panourile specifice orașului nu trebuie să acopere controalele de zbor/orbită.
+- Vizibilitatea este comandată de un contract explicit pentru contextul de prezentare, nu de verificări disparate ale zoomului. Numele stărilor/pragurile se definesc când se implementează integrarea spațială reală.
+- Suportăm mișcare redusă, întrerupere/reversibilitate sigură, ținte tactile, safe areas și lifecycle Android.
+- Layout-ul, culorile, fonturile, iconografia, animațiile și aranjarea exactă rămân originale și nu imită The Final Earth 2.
+
+Rațiune: păstrăm o interfață potrivită managementului orașului fără să o forțăm peste cerințele foarte diferite ale controlului unei nave, menținând în același timp o singură experiență continuă.

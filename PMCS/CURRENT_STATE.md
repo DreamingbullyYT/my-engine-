@@ -2,6 +2,16 @@
 
 Snapshot: 2026-11-28
 
+## Repository reset — D-026 (CURRENT, AUTHORITATIVE)
+- The user explicitly requested that everything outside PMCS/ be removed from the current repository snapshot, leaving PMCS as the only current repository content.
+- The current main branch is being reset to PMCS only in the same commit that records D-026. Replace this draft note with the resulting exact commit SHA when the commit is created.
+- The pre-reset source tree, Godot project, Dream Runtime, game scripts, tests, build workflows, and root documentation are not present after the reset. Their previous contents remain in earlier Git history only.
+- Consequently, there is no buildable Godot project, no current CI workflow, no current APK artifact, and no current source/test evidence in the reset tree. Historical CI runs and artifacts do not validate the PMCS-only tree.
+- All existing module notes and code maps are retained as design/history references. Source-specific maps and implementation claims below describe the pre-reset snapshot and must not be mistaken for live files.
+- Rebuild from PMCS in small, tested vertical slices, directly on main, as required by AI_RULES.md. Do not restore old code wholesale.
+- Detailed The Final Earth 2 systems research is recorded in PMCS/REFERENCE_AUDIT_THE_FINAL_EARTH_2.md. D-027 requires an original city-specific UI that automatically hides on entry to a future playable space context, without switching the persistent world session.
+
+
 ## Current implementation priority — D-024
 - The user changed the implementation sequence: finish the city/colony management phase, with broad feature coverage described in PMCS/CITY_PHASE.md, before implementing playable space systems.
 - D-020's local-system v1 destination remains accepted; this is a sequencing decision, not a deletion of space scope.
@@ -11,7 +21,10 @@ Snapshot: 2026-11-28
 Default branch: `main`
 Repository: DreamingbullyYT/my-engine-
 
-## Verified baseline
+## Historical pre-reset baseline — NOT CURRENT SOURCE
+The following implementation notes and CI references record what was present before D-026. They are retained for continuity and forensic comparison only. They are not claims about the current main tree.
+
+## Historical verified baseline
 - Official Godot 4.7.2-stable project; Godot source is not forked or modified.
 - M1 baseline run #5 succeeded: https://github.com/DreamingbullyYT/my-engine-/actions/runs/46042193393.
 - Latest pre-gameplay M1 run #24 succeeded after removing the redundant editor-import process: https://github.com/DreamingbullyYT/my-engine-/actions/runs/46066459602.
@@ -81,13 +94,13 @@ Repository: DreamingbullyYT/my-engine-
 - Godot 4.7.2 reported GDScript parse/type-inference errors in rendering/world_view.gd at lines 203 (new_distance) and 360 (window_center). The smoke script then could not load its dependent world-view script and timed out; no APK artifact was uploaded.
 - M2 run 46139676241 on the same source commit completed successfully. This confirms the native-extension workflow only; it does not produce the M1 APK.
 
-## Next milestones
-1. Fix the two confirmed world_view.gd type annotations and make the city-only smoke test fail promptly on script-load errors.
-2. Hide/deactivate playable space controls and launch-pad progression during the city phase; retain only clean module boundaries for later integration.
-3. Implement the city feature vertical slices in the dependency order in PMCS/CITY_PHASE.md, with focused tests and PMCS updates after each slice.
+## Next milestones after D-026 reset
+1. Recreate a minimal official, unmodified Godot 4.7.x project and reproducible Android ARM64 build workflow from PMCS; verify the exact toolchain before claiming a build.
+2. Rebuild the original city presentation and its independent contextual UI under D-025/D-027. Do not add playable space controls during D-024.
+3. Implement city feature vertical slices in the dependency order in PMCS/CITY_PHASE.md, with focused tests and PMCS updates after each slice.
 4. Pass the City Completion Gate with robust save/migration, performance, CI, and user-confirmed physical-device validation.
-5. Only after user acceptance of the city phase, implement playable space systems and activate D-023 camera scale reveal.
-6. Separately complete pending M2/M3/M4 device checks; CI status is not device evidence.
+5. Only after user acceptance of the city phase, implement playable space systems and activate D-023 camera scale reveal and D-027 UI handoff.
+6. Reassess retained historic M2/M3/M4 notes only when rebuilding makes them relevant; prior device checks are not current-tree evidence.
 
 ## Main-only development policy
 The user requires all future implementation, fixes, documentation, tests, and workflow changes to be committed directly to `main`; no feature branches or routine PRs. PR #1 was the one-time M2 transition exception and is now merged. Never bypass protections. Continue with small, focused commits and inspect latest `main` before each change.
@@ -135,3 +148,8 @@ Earlier source branches were intentionally emptied on 2026-11-27. Historical C++
 - Static scope audit after the C2 source commit identified repeated local names in the second home-allocation loop; the names were made unique before accepting the city build. CI validation remains pending.
 
 - The first C2 smoke run passed all citizen/needs/migration assertions, then failed only during cleanup because the test called `free()` on a `RefCounted` citizen model. RefCounted lifetime is automatic; the explicit free call was removed. Corrected CI is pending.
+
+
+## Reference audit and contextual UI
+- The detailed The Final Earth 2 system audit is in PMCS/REFERENCE_AUDIT_THE_FINAL_EARTH_2.md. It distinguishes official developer/store/update evidence from lower-confidence community wiki material and design deductions.
+- D-027 is accepted: city-specific UI hides automatically when the future persistent world enters a real playable space context. Space UI is deferred until after the City Completion Gate; no space controls are to be shown during the city phase.
