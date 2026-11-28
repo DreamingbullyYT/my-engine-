@@ -17,6 +17,7 @@ const GovernanceScript = preload("res://colony/governance_system.gd")
 const PopulationScript = preload("res://colony/population_system.gd")
 const AnalyticsScript = preload("res://colony/analytics_system.gd")
 const TutorialScript = preload("res://colony/tutorial_system.gd")
+const SurfaceDepositsScript = preload("res://mining/surface_deposit_system.gd")
 
 const DAY_LENGTH_SECONDS := 75.0
 const STARTER_NAMES := ["Mira","Noah","Iris","Leo","Ada","Milo","Sana","Theo","Rhea","Arin","Lina","Kai"]
@@ -50,6 +51,7 @@ var _governance
 var _population
 var _analytics
 var _tutorial
+var _surface_deposits
 
 func _init() -> void:
     _ledger = LedgerScript.new()
@@ -62,6 +64,7 @@ func _init() -> void:
     _population = PopulationScript.new()
     _analytics = AnalyticsScript.new()
     _tutorial = TutorialScript.new()
+    _surface_deposits = SurfaceDepositsScript.new()
 
 func _ready() -> void:
     _load_definitions()
@@ -101,6 +104,7 @@ func start_new_game(seed_value: int = 40721) -> void:
     city_name = "New Horizon"
     day_fraction = 0.0
     id_sequence = 100
+    _surface_deposits.reset(world_seed)
     citizens.clear()
     buildings.clear()
     _research = ResearchScript.new()
@@ -467,7 +471,7 @@ func advance_day() -> void:
     _assign_workforce()
     if int(_governance.delegation_level) >= 1:
         _workforce.assign(buildings, citizens, worker_priorities)
-    var production_result: Dictionary = _production.run_day(buildings, citizens, _ledger, recipe_catalog, worker_priorities)
+    var production_result: Dictionary = _production.run_day(buildings, citizens, _ledger, recipe_catalog, worker_priorities, _surface_deposits)
     last_production = production_result.get("produced", {})
     last_consumption = production_result.get("consumed", {})
     last_warnings = production_result.get("warnings", [])
@@ -577,6 +581,12 @@ func get_building_report(building_id: String) -> Dictionary:
     for resource_id in inventory:
         stock[String(resource_id)] = float(inventory[resource_id])
     var production_status := "Operating"
+    var deposit_info: Dictionary = {}
+    var deposit_spec: Dictionary = recipe.get("deposit", {})
+    if not deposit_spec.is_empty():
+        deposit_info = inspect_surface_deposit(float(building.get("angle", 0.0)), String(deposit_spec.get("resource", "")))
+        if float(deposit_info.get("remaining", 0.0)) <= 0.0001:
+            production_status = "No local %s deposit or deposit exhausted" % String(deposit_spec.get("resource", "resource"))
     if not bool(building.get("operational", true)):
         production_status = "Under construction or needs repair"
     elif int(building.get("worker_slots", 0)) > 0 and int(building.get("workers", 0)) == 0:
@@ -594,6 +604,7 @@ func get_building_report(building_id: String) -> Dictionary:
         "upgrade_level": int(building.get("upgrade_level", 0)), "construction_days": int(building.get("construction_days_remaining", 0)),
         "status": production_status, "inventory": stock, "inputs": recipe.get("inputs", {}),
         "outputs": recipe.get("outputs", {}), "cost": definition.get("cost", {}),
+        "deposit": deposit_info,
         "service_need": String(definition.get("service_need", "")), "district_id": district,
         "angle": float(building.get("angle", 0.0))
     }
@@ -632,6 +643,10 @@ func get_analytics() -> Array[Dictionary]:
 func get_forecast(resource_id: String, horizon: int = 7) -> Dictionary:
     return _analytics.forecast(resource_id, horizon)
 
+func inspect_surface_deposit(angle: float, resource_id: String) -> Dictionary:
+    var sector := _surface_deposits.sector_for_angle(angle)
+    return _surface_deposits.inspect(sector, resource_id)
+
 func replay_tutorial() -> void:
     _tutorial.replay()
     changed.emit()
@@ -651,7 +666,8 @@ func set_city_name(value: String) -> void:
 
 func get_snapshot() -> Dictionary:
     return {
-        "schema_version": 3, "world_seed": world_seed, "city_name": city_name, "day": day,
+        "schema_version": 4, "world_seed": world_seed, "city_name": city_name, "day": day,
+        "surface_deposits": _surface_deposits.get_snapshot(),
         "id_sequence": id_sequence, "citizens": citizens.duplicate(true), "buildings": buildings.duplicate(true),
         "research": _research.get_snapshot(), "governance": {
             "policies": _governance.policies.duplicate(true), "delegation_level": _governance.delegation_level,
@@ -664,9 +680,17 @@ func get_snapshot() -> Dictionary:
 
 func restore_snapshot(snapshot: Dictionary) -> bool:
     var version := int(snapshot.get("schema_version", 1))
-    if version < 1 or version > 3:
+    if version < 1 or version > 4:
         return false
-    world_seed = int(snapshot.get("world_seed", 40721))
+    var restored_seed := int(snapshot.get("world_seed", 40721))
+    var restored_deposits = SurfaceDepositsScript.new()
+    if version >= 4 and snapshot.has("surface_deposits"):
+        if not restored_deposits.restore_snapshot(snapshot.get("surface_deposits", {})):
+            return false
+    else:
+        restored_deposits.reset(restored_seed)
+    world_seed = restored_seed
+    _surface_deposits = restored_deposits
     city_name = String(snapshot.get("city_name", "New Horizon"))
     day = maxi(1, int(snapshot.get("day", 1)))
     id_sequence = int(snapshot.get("id_sequence", 100))

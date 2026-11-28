@@ -438,3 +438,16 @@ The sections above refer to the pre-reset tree and are historical. The source pa
 - Service quality and recipes have initial tunable values; all service/input/bottleneck edge cases need expanded tests and balancing.
 - City tutorial goals, aging, population change, save recovery and Android lifecycle need longer-run and device validation.
 - Underground terrain/topology, relocation safety, full accessibility, mod package lifecycle and complete city gate requirements are still open.
+
+
+---
+
+# Current source checkpoint — finite surface deposits (2026-11-28; CI pending)
+
+- mining/surface_deposit_system.gd: deterministic finite timber/stone/ore deposits by integer radial surface sector; lazy generation, extraction, exhaustion, un-stored rollback, validated snapshot restore.
+- colony/production_system.gd: recipe deposit contracts; extraction quantity caps daily raw output and is returned if storage rejects it.
+- colony/data/recipes.json: timber harvest, stone quarry and ore mining declare finite deposit requirements; waste processing consumes a waste input.
+- colony/colony_simulation.gd: owns and snapshots mining state, initializes from world seed, exposes a read-only surface deposit inspection contract; save schema 4 with migration from schema 1–3.
+- ui/screens/game_screen.gd: building inspector displays local surface deposit remaining quantity for extraction facilities.
+- tests/city_gate_smoke.gd: verifies deterministic sector quantities, finite extraction, exhaustion, output rollback and save persistence.
+- CI validation pending.

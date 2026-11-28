@@ -1,9 +1,9 @@
 extends RefCounted
 class_name ColonyProductionSystem
 
-const Ledger = preload("res://colony/resource_ledger.gd")
+const World = preload("res://world/home_world_definition.gd")
 
-func run_day(buildings: Array, citizens: Array, ledger, recipes: Dictionary, priorities: Dictionary = {}) -> Dictionary:
+func run_day(buildings: Array, citizens: Array, ledger, recipes: Dictionary, priorities: Dictionary, deposits) -> Dictionary:
     var produced: Dictionary = {}
     var consumed: Dictionary = {}
     var warnings: Array[String] = []
@@ -46,6 +46,28 @@ func run_day(buildings: Array, citizens: Array, ledger, recipes: Dictionary, pri
                 break
             input_ratio = minf(input_ratio, minf(1.0, available / maxf(required, 0.0001)))
         output_factor *= input_ratio
+
+        var deposit_spec: Dictionary = recipe.get("deposit", {})
+        var deposit_resource := String(deposit_spec.get("resource", ""))
+        var deposit_rate := float(deposit_spec.get("units_per_day", 0.0))
+        var deposit_sector := 0
+        var deposit_outputs: Dictionary = recipe.get("outputs", {})
+        if not deposit_resource.is_empty():
+            if deposit_rate <= 0.0 or not deposit_outputs.has(deposit_resource):
+                warnings.append("%s has an invalid deposit recipe." % String(building.get("label", recipe_id)))
+                continue
+            if absf(float(deposit_outputs.get(deposit_resource, 0.0)) - deposit_rate) > 0.0001:
+                warnings.append("%s deposit yield does not match its stored output." % String(building.get("label", recipe_id)))
+                continue
+            deposit_sector = deposits.sector_for_angle(float(building.get("angle", World.CITY_CENTER_ANGLE)))
+            var deposit_available: float = deposits.get_available(deposit_sector, deposit_resource)
+            if deposit_available <= 0.0001:
+                warnings.append("%s has exhausted its local %s deposit." % [String(building.get("label", recipe_id)), deposit_resource])
+                continue
+            var requested_deposit := deposit_rate * output_factor
+            var deposit_ratio := minf(1.0, deposit_available / maxf(requested_deposit, 0.0001))
+            output_factor *= deposit_ratio
+
         if output_factor <= 0.0001:
             warnings.append("%s is waiting for inputs or utilities." % String(building.get("label", recipe_id)))
             continue
@@ -53,10 +75,21 @@ func run_day(buildings: Array, citizens: Array, ledger, recipes: Dictionary, pri
             var required := float(inputs[resource_id]) * output_factor
             var consumed_amount: float = ledger.withdraw(buildings, district_id, String(resource_id), required)
             consumed[String(resource_id)] = float(consumed.get(String(resource_id), 0.0)) + consumed_amount
+        var extracted_amount := 0.0
+        if not deposit_resource.is_empty():
+            var extraction_amount := deposit_rate * output_factor
+            extracted_amount = deposits.extract(deposit_sector, deposit_resource, extraction_amount)
+            if extracted_amount + 0.0001 < extraction_amount:
+                deposits.return_unstored(deposit_sector, deposit_resource, extracted_amount)
+                warnings.append("%s could not complete its local extraction." % String(building.get("label", recipe_id)))
+                continue
+
         var outputs: Dictionary = recipe.get("outputs", {})
         for resource_id in outputs:
             var amount := float(outputs[resource_id]) * output_factor
             var accepted: float = ledger.deposit(buildings, district_id, String(resource_id), amount)
+            if not deposit_resource.is_empty() and String(resource_id) == deposit_resource and accepted + 0.0001 < extracted_amount:
+                deposits.return_unstored(deposit_sector, deposit_resource, extracted_amount - accepted)
             produced[String(resource_id)] = float(produced.get(String(resource_id), 0.0)) + accepted
             if accepted + 0.0001 < amount:
                 warnings.append("%s is blocked by storage capacity." % String(building.get("label", recipe_id)))

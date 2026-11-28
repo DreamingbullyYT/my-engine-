@@ -11,7 +11,8 @@ The current source is only one starting-body definition. It is not yet a star-sy
 
 ## Current entry point
 - `world/home_world_definition.gd`: stable body ID plus normalized prototype radius and gravitational parameter.
-- Current values are **simulation units**, not real-world Earth/planet measurements. They exist only to keep the first city/radial-surface and rocket-flight prototype using one consistent body definition.
+- Current source radius: 50,000 simulation units; this is a game-scale value, not a real-world Earth measurement.
+- A local surface tile spans 12 arc-length units, corresponding to 0.00024 rad at this radius.
 
 ## Consumers
 - `rendering/world_view.gd` reads the radius to position the city surface and fit the home-world overview.

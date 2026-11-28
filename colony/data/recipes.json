@@ -1,16 +1,128 @@
 {
   "recipes": {
-    "solar_power": {"inputs": {}, "outputs": {"energy": 24}, "base_output": 1.0},
-    "well_water": {"inputs": {"energy": 2}, "outputs": {"water": 22}, "base_output": 1.0},
-    "hydroponic_food": {"inputs": {"water": 3, "energy": 3}, "outputs": {"food": 24}, "base_output": 1.0},
-    "timber_harvest": {"inputs": {}, "outputs": {"timber": 12}, "base_output": 1.0},
-    "stone_quarry": {"inputs": {"energy": 1}, "outputs": {"stone": 11}, "base_output": 1.0},
-    "ore_extraction": {"inputs": {"energy": 2}, "outputs": {"ore": 10}, "base_output": 1.0},
-    "sawmill": {"inputs": {"timber": 5, "energy": 2}, "outputs": {"planks": 4}, "base_output": 1.0},
-    "metal_smelting": {"inputs": {"ore": 5, "energy": 4}, "outputs": {"metal": 4}, "base_output": 1.0},
-    "component_workshop": {"inputs": {"metal": 2, "planks": 2, "energy": 3}, "outputs": {"components": 2}, "base_output": 1.0},
-    "medicine_lab": {"inputs": {"components": 1, "credits": 2, "energy": 2}, "outputs": {"medical_supplies": 2}, "base_output": 1.0},
-    "research": {"inputs": {"energy": 2}, "outputs": {"knowledge": 3}, "base_output": 1.0},
-    "waste_processing": {"inputs": {"energy": 2}, "outputs": {"stone": 1}, "base_output": 1.0}
+    "solar_power": {
+      "inputs": {},
+      "outputs": {
+        "energy": 24
+      },
+      "base_output": 1
+    },
+    "well_water": {
+      "inputs": {
+        "energy": 2
+      },
+      "outputs": {
+        "water": 22
+      },
+      "base_output": 1
+    },
+    "hydroponic_food": {
+      "inputs": {
+        "water": 3,
+        "energy": 3
+      },
+      "outputs": {
+        "food": 24
+      },
+      "base_output": 1
+    },
+    "timber_harvest": {
+      "inputs": {},
+      "outputs": {
+        "timber": 12
+      },
+      "base_output": 1,
+      "deposit": {
+        "resource": "timber",
+        "units_per_day": 12
+      }
+    },
+    "stone_quarry": {
+      "inputs": {
+        "energy": 1
+      },
+      "outputs": {
+        "stone": 11
+      },
+      "base_output": 1,
+      "deposit": {
+        "resource": "stone",
+        "units_per_day": 11
+      }
+    },
+    "ore_extraction": {
+      "inputs": {
+        "energy": 2
+      },
+      "outputs": {
+        "ore": 10
+      },
+      "base_output": 1,
+      "deposit": {
+        "resource": "ore",
+        "units_per_day": 10
+      }
+    },
+    "sawmill": {
+      "inputs": {
+        "timber": 5,
+        "energy": 2
+      },
+      "outputs": {
+        "planks": 4
+      },
+      "base_output": 1
+    },
+    "metal_smelting": {
+      "inputs": {
+        "ore": 5,
+        "energy": 4
+      },
+      "outputs": {
+        "metal": 4
+      },
+      "base_output": 1
+    },
+    "component_workshop": {
+      "inputs": {
+        "metal": 2,
+        "planks": 2,
+        "energy": 3
+      },
+      "outputs": {
+        "components": 2
+      },
+      "base_output": 1
+    },
+    "medicine_lab": {
+      "inputs": {
+        "components": 1,
+        "credits": 2,
+        "energy": 2
+      },
+      "outputs": {
+        "medical_supplies": 2
+      },
+      "base_output": 1
+    },
+    "research": {
+      "inputs": {
+        "energy": 2
+      },
+      "outputs": {
+        "knowledge": 3
+      },
+      "base_output": 1
+    },
+    "waste_processing": {
+      "inputs": {
+        "energy": 2,
+        "waste": 4
+      },
+      "outputs": {
+        "stone": 1
+      },
+      "base_output": 1
+    }
   }
 }

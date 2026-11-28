@@ -36,10 +36,14 @@ func _run() -> void:
     var woodcutter_angle := World.tile_to_angle(14.0)
     _check(sim.can_place_at("woodcutter", woodcutter_angle), "new building can attach to connected public path")
     _check(sim.build_at("woodcutter", woodcutter_angle), "productive building begins construction")
+    var starting_timber_deposit: Dictionary = sim.inspect_surface_deposit(woodcutter_angle, "timber")
+    _check(float(starting_timber_deposit.get("remaining", 0.0)) > 0.0, "seeded surface sector contains a finite timber deposit")
     for day_index in range(3):
         sim.advance_day()
     var timber_after := float(sim.get_resource_summary().get("timber", 0.0))
     _check(timber_after > 45.0, "staffed wood production adds timber to the connected district")
+    var remaining_timber_deposit: Dictionary = sim.inspect_surface_deposit(woodcutter_angle, "timber")
+    _check(float(remaining_timber_deposit.get("remaining", 0.0)) < float(starting_timber_deposit.get("remaining", 0.0)), "surface extraction depletes the actual sector deposit")
 
     var lab_angle := World.tile_to_angle(-13.0)
     _check(sim.can_place_at("research_lab", lab_angle), "research institute is available without a circular prerequisite")
@@ -80,14 +84,35 @@ func _run() -> void:
     sim.open_city_event()
     _check(not sim.get_governance_state().get("event", {}).is_empty(), "city event creates a choice rather than a silent bonus")
 
+    var saved_deposit_remaining := float(sim.inspect_surface_deposit(woodcutter_angle, "timber").get("remaining", 0.0))
     var snapshot: Dictionary = sim.get_snapshot()
+    _check(int(snapshot.get("schema_version", 0)) == 4, "save schema includes persistent finite surface deposits")
     var saved_day := int(snapshot.get("day", 0))
     sim.day = saved_day + 20
     _check(sim.restore_snapshot(snapshot), "versioned save snapshot restores")
     _check(sim.day == saved_day, "restore returns the same simulation day")
+    _check(is_equal_approx(float(sim.inspect_surface_deposit(woodcutter_angle, "timber").get("remaining", 0.0)), saved_deposit_remaining), "save/load preserves remaining surface deposit quantities")
     var legacy := snapshot.duplicate(true)
     legacy["schema_version"] = 2
     _check(sim.restore_snapshot(legacy), "previous city schema remains migratable")
+
+    var finite_deposit_system = preload("res://mining/surface_deposit_system.gd").new()
+    finite_deposit_system.reset(40721)
+    var test_sector: int = finite_deposit_system.sector_for_angle(woodcutter_angle)
+    var finite_amount: float = finite_deposit_system.get_available(test_sector, "timber")
+    var deterministic_copy = preload("res://mining/surface_deposit_system.gd").new()
+    deterministic_copy.reset(40721)
+    _check(is_equal_approx(deterministic_copy.get_available(test_sector, "timber"), finite_amount), "same seed and surface sector produce the same initial deposit")
+    var returned_extract: float = finite_deposit_system.extract(test_sector, "timber", 5.0)
+    _check(finite_deposit_system.return_unstored(test_sector, "timber", returned_extract), "un-stored extraction can be returned")
+    _check(is_equal_approx(finite_deposit_system.get_available(test_sector, "timber"), finite_amount), "storage overflow does not destroy natural deposit stock")
+    var overdrawn: float = finite_deposit_system.extract(test_sector, "timber", finite_amount + 50.0)
+    _check(is_equal_approx(overdrawn, finite_amount), "deposit extraction is capped at the finite remaining quantity")
+    _check(finite_deposit_system.get_available(test_sector, "timber") <= 0.0001, "exhausted surface deposit cannot produce more material")
+    var deposit_snapshot: Dictionary = finite_deposit_system.get_snapshot()
+    var restored_deposit_system = preload("res://mining/surface_deposit_system.gd").new()
+    _check(restored_deposit_system.restore_snapshot(deposit_snapshot), "finite deposit catalogue snapshot validates")
+    _check(restored_deposit_system.get_available(test_sector, "timber") <= 0.0001, "exhausted deposit remains exhausted after snapshot restore")
 
     var disconnected: Array = [
         {"id":"a","angle":World.tile_to_angle(-50.0),"width_tiles":2.0},

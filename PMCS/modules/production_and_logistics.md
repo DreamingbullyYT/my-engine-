@@ -32,3 +32,16 @@ Status: initial source checkpoint; CI validation pending. Design authority: PMCS
 - \`tests/city_gate_smoke.gd\`: production chain, disconnected district stock isolation and daily stock progression. Expand for capacity overflow, zero staff, missing inputs, maintenance, priority and transport delay.
 
 Last source checkpoint: initial rebuild; CI pending.
+
+
+## Finite surface extraction — added after first CI checkpoint (validation pending)
+
+The separate mining domain owns finite surface deposits; the colony production system requests extraction through this domain contract. The first resource sources are timber (finite harvestable vegetation patches), stone and ore. Deposit identity is an integer surface sector derived from the same authoritative radial coordinate transform; the camera and renderer never own the quantity.
+
+- mining/surface_deposit_system.gd: deterministic per-sector deposit generation, extraction, exhaustion, return of un-stored extraction and versioned persistence.
+- Recipe deposit data declares resource ID and units/day; production is bounded by the local deposit, work rate, inputs, condition, priority, upgrades and storage.
+- If the output store is full, the quantity that could not be stored is returned to the deposit; resources are not silently destroyed.
+- Discovered sector quantities are serialized as a versioned deposit snapshot and restored with the colony save. Schema 1–3 saves migrate by preserving their world seed and generating sector records deterministically as needed; schema 4 saves store discovered quantities.
+- This is a surface deposit slice only. Underground excavation and asteroid mining remain separate terrain/space implementations under D-017–D-020.
+
+Tests: tests/city_gate_smoke.gd exercises a known seeded timber sector, production depletion, snapshot restore and exact deposit exhaustion. CI validation is pending.

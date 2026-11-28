@@ -277,6 +277,9 @@ func _show_building_inspector(building_id: String) -> void:
         _add_text(_t("OUTPUTS") + ": " + _cost_text(report.get("outputs", {})))
     if not report.get("inventory", {}).is_empty():
         _add_text(_t("LOCAL_STOCK") + ": " + _cost_text(report.get("inventory", {})))
+    var deposit: Dictionary = report.get("deposit", {})
+    if not deposit.is_empty():
+        _add_text("Local %s deposit: %s remaining" % [String(deposit.get("resource", "")).capitalize(), _format_number(float(deposit.get("remaining", 0.0)))])
     _add_button(_t("UPGRADE_BUILDING"), func(): ColonySimulation.upgrade_building(building_id))
     _add_button(_t("REPAIR_BUILDING"), func(): ColonySimulation.repair_building(building_id))
     if _demolish_armed:

@@ -2,14 +2,14 @@
 
 Snapshot: 2026-11-28
 
-## Repository reset — D-026 (CURRENT, AUTHORITATIVE)
-- The user explicitly requested that everything outside PMCS/ be removed from the current repository snapshot, leaving PMCS as the only current repository content.
-- The PMCS-only reset was committed directly to main as **6f19acfe1b05edd9d668705498a588b161db2d57**. The resulting tree was inspected and contains PMCS/ only; no path outside PMCS/ remains in the current snapshot.
-- The pre-reset source tree, Godot project, Dream Runtime, game scripts, tests, build workflows, and root documentation are not present after the reset. Their previous contents remain in earlier Git history only.
-- Consequently, there is no buildable Godot project, no current CI workflow, no current APK artifact, and no current source/test evidence in the reset tree. Historical CI runs and artifacts do not validate the PMCS-only tree.
-- All existing module notes and code maps are retained as design/history references. Source-specific maps and implementation claims below describe the pre-reset snapshot and must not be mistaken for live files.
-- Rebuild from PMCS in small, tested vertical slices, directly on main, as required by AI_RULES.md. Do not restore old code wholesale.
-- Detailed The Final Earth 2 systems research is recorded in PMCS/REFERENCE_AUDIT_THE_FINAL_EARTH_2.md. D-027 requires an original city-specific UI that automatically hides on entry to a future playable space context, without switching the persistent world session.
+## Repository reset — D-026 (HISTORICAL CHECKPOINT; NOT THE CURRENT TREE)
+- The user explicitly requested a PMCS-only source reset. That reset was committed directly to main as 6f19acfe1b05edd9d668705498a588b161db2d57; at that exact commit, the inspected tree contained PMCS/ only.
+- The PMCS-only state was subsequently superseded by the new source reconstruction beginning at 33c0cba37f2554d60c598f03c30d1a5bf916fbeb. The current main tree now contains a fresh Godot project, gameplay source, tests and Android workflow.
+- Pre-reset source was not restored wholesale. The current implementation is a new post-reset reconstruction based on PMCS and the detailed The Final Earth 2 reference audit.
+- Current CI evidence and the active source SHA are recorded in the later "Initial city foundation — CI VERIFIED" and subsequent feature checkpoint sections below. The successful initial source CI run is 46188415591; this build is not physical-device validated and does not complete the City Completion Gate.
+- Historical module maps/source notes must not be confused with the post-reset source map additions at the end of PMCS/CODE_MAP.md.
+- Continue directly on main in small, tested vertical slices, as required by AI_RULES.md. Do not restore old code wholesale.
+- Detailed The Final Earth 2 systems research is recorded in PMCS/REFERENCE_AUDIT_THE_FINAL_EARTH_2.md. D-027 requires the original city UI to yield to a future playable space context in the same persistent world session.
 
 
 ## Current implementation priority — D-024
@@ -271,3 +271,47 @@ D-026 reset was followed by the first source reconstruction commit. This checkpo
 - Dynamic loading exposed the actual presentation parser error: \`rendering/world_view.gd\` declared \`_citizen_world_x\` twice. Removed the duplicate trailing definition; the earlier helper remains the single implementation used by hit-testing and citizen drawing.
 - Presentation smoke now checks \`Script.can_instantiate()\` before calling \`new()\`, so a future parser failure exits with a clear test result rather than cascading into a non-existent \`new()\` call.
 - The next workflow run is the first one expected to validate both the city domain and WorldView parser/interaction path; Android export remains pending.
+
+
+## Initial city foundation — CI VERIFIED — 2026-11-28
+
+The first reconstructed source checkpoint after D-026 is now verified by GitHub Actions. This supersedes the reset-only and intermediate pending-CI notes above; historical failed runs remain recorded as troubleshooting history.
+
+- Source commit: 7b71e35557b0fb329f91d8bf1ae6d3ea9d4173b1.
+- Workflow run 46188415591: https://github.com/DreamingbullyYT/my-engine-/actions/runs/46188415591 — conclusion: SUCCESS.
+- Official Godot 4.7.2-stable; Android ARM64 export.
+- tests/city_gate_smoke.gd: 35 assertions passed.
+- tests/presentation_smoke.gd: 6 assertions passed, including CITY_LOCAL ↔ reserved SPACE_CONTEXT changes.
+- APK exported and checked: com.dreamingbully.dreamengine, version 0.2.0, ARM64 libgodot_android.so; APK size 28,369,448 bytes.
+- Actions artifact: ID 15280416880, name dream-engine-city-7b71e35557b0fb329f91d8bf1ae6d3ea9d4173b1-android-arm64, archive size 28,144,932 bytes, not expired at upload.
+- This is a verified initial city foundation, not a finished The Final Earth 2 breadth implementation, not City Completion Gate completion, and not physical Android device validation. The user must still install and test the APK.
+- Known gaps remain: underground terrain/excavation, full transport capacity/time, complete service inputs, demographic lifecycle, scenario content, advanced policies/mayor, complete accessibility/safe areas/reduced motion, long-run profiling and mod API lifecycle. Finite surface deposit extraction is now in the next source checkpoint below and remains pending CI.
+
+## Next city slice — finite surface deposits (in progress)
+
+- Mining is the authoritative owner for finite timber, stone and ore deposits. The first implementation uses deterministic seed plus integer surface-sector coordinates; deposits are generated lazily, depleted by extraction, and stored in versioned save snapshots.
+- Extraction recipes are tied to the building's actual surface sector. Zero/exhausted deposit means no extraction, and output storage overflow must return un-stored material to the deposit rather than deleting geology.
+- Existing saves schema 1–3 remain migratable: deposit sectors are regenerated deterministically from the saved world seed as the player encounters them. Schema 4 stores discovered sector/deposit quantities.
+- CI tests cover seed determinism, finite extraction, exhaustion, save/restore, and the connected starter timber extraction. This slice is pending validation until a new Actions run passes.
+
+
+## Initial city foundation — CI VERIFIED — 2026-11-28
+
+The first reconstructed source checkpoint after D-026 is now verified by GitHub Actions. This supersedes the reset-only and intermediate pending-CI notes above; historical failed runs remain recorded as troubleshooting history.
+
+- Source commit: 7b71e35557b0fb329f91d8bf1ae6d3ea9d4173b1.
+- Workflow run 46188415591: https://github.com/DreamingbullyYT/my-engine-/actions/runs/46188415591 — conclusion: SUCCESS.
+- Official Godot 4.7.2-stable; Android ARM64 export.
+- tests/city_gate_smoke.gd: 35 assertions passed.
+- tests/presentation_smoke.gd: 6 assertions passed, including CITY_LOCAL ↔ reserved SPACE_CONTEXT changes.
+- APK exported and checked: com.dreamingbully.dreamengine, version 0.2.0, ARM64 libgodot_android.so; APK size 28,369,448 bytes.
+- Actions artifact: ID 15280416880, name dream-engine-city-7b71e35557b0fb329f91d8bf1ae6d3ea9d4173b1-android-arm64, archive size 28,144,932 bytes, not expired at upload.
+- This is a verified initial city foundation, not a finished The Final Earth 2 breadth implementation, not City Completion Gate completion, and not physical Android device validation. The user must still install and test the APK.
+- Known gaps remain: finite surface deposit integration (next slice), underground terrain/excavation, full transport capacity/time, complete service inputs, demographic lifecycle, scenario content, advanced policies/mayor, complete accessibility/safe areas/reduced motion, long-run profiling and mod API lifecycle.
+
+## Next city slice — finite surface deposits (in progress)
+
+- Mining is the authoritative owner for finite timber, stone and ore deposits. The first implementation uses deterministic seed plus integer surface-sector coordinates; deposits are generated lazily, depleted by extraction, and stored in versioned save snapshots.
+- Extraction recipes are tied to the building's actual surface sector. Zero/exhausted deposit means no extraction, and output storage overflow must return un-stored material to the deposit rather than deleting geology.
+- Existing saves schema 1–3 remain migratable: deposit sectors are regenerated deterministically from the saved world seed as the player encounters them. Schema 4 stores discovered sector/deposit quantities.
+- CI tests cover seed determinism, finite extraction, exhaustion, save/restore, and the connected starter timber extraction. This slice is pending validation until a new Actions run passes.
