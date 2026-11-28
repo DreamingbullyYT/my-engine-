@@ -251,3 +251,9 @@ D-026 reset was followed by the first source reconstruction commit. This checkpo
 - Presentation smoke then failed at the static preload of \`rendering/world_view.gd\`; the log only showed the generic "Could not preload resource script" diagnostic.
 - Presentation test now uses a dynamic \`load()\` before instantiation so Godot's resource loader can emit the underlying script parse detail. This is diagnostic plumbing; it does not change rendering or gameplay.
 - Android export remains blocked until this presentation test passes.
+
+
+## Presentation test script reference correction — 2026-11-28
+
+- Dynamic loading was introduced to expose the underlying WorldView parser error. The test still contained two stale references to the removed preload constant \`WorldView\`; these are now read from the dynamically loaded \`view_script\` resource.
+- The next run will distinguish an actual WorldView parser failure from a test-script reference error.

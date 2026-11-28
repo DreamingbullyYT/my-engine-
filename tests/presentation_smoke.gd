@@ -30,9 +30,9 @@ func _run() -> void:
     view.cancel_placement()
     _check(not view.is_placing(), "placement mode can be safely cancelled")
     view.set_presentation_context(view_script.PresentationContext.SPACE_CONTEXT)
-    _check(view.get_presentation_context() == WorldView.PresentationContext.SPACE_CONTEXT, "future space UI receives an explicit presentation context")
-    view.set_presentation_context(WorldView.PresentationContext.CITY_LOCAL)
-    _check(view.get_presentation_context() == WorldView.PresentationContext.CITY_LOCAL, "return to city restores the city presentation context")
+    _check(view.get_presentation_context() == view_script.PresentationContext.SPACE_CONTEXT, "future space UI receives an explicit presentation context")
+    view.set_presentation_context(view_script.PresentationContext.CITY_LOCAL)
+    _check(view.get_presentation_context() == view_script.PresentationContext.CITY_LOCAL, "return to city restores the city presentation context")
     view.queue_free()
     await process_frame
     if failures.is_empty():
