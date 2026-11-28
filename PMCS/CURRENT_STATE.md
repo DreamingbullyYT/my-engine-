@@ -219,3 +219,11 @@ D-026 reset was followed by the first source reconstruction commit. This checkpo
 - Added explicit \`float\` declarations for these ledger boundary results. The preceding colony simulation and route graph type-inference errors were corrected in commit \`9960cad\`.
 - The many later test assertion errors in run \`46187554282\` were cascades from these failed dependent scripts and an unconstructed production service, not independent evidence that the housing/path/research rules all failed.
 - CI run \`46187633225\` also used the source before this follow-up and before the sawmill test geometry correction. The next run from the latest main commit is the relevant validation.
+
+
+## SceneTree test lifecycle correction — 2026-11-28
+
+- CI run \`46187684018\` parsed the gameplay scripts without GDScript errors but the city smoke assertions failed because the test constructed a Node and called its APIs before the first SceneTree frame, so the node's \`_ready()\` had not loaded the JSON catalogs or created the starting colony.
+- Restored deferred test startup and explicit frame waits before testing newly added nodes. The presentation smoke test also now waits for \`WorldView._ready()\` and one draw frame before asserting the UI/context lifecycle.
+- This replaces the earlier over-aggressive synchronous-harness adjustment. Watchdog durations remain bounded.
+- The previous CI assertion failures were lifecycle-order artifacts; the feature rules remain unverified until the new run passes.

@@ -10,11 +10,13 @@ var checks := 0
 var failures: Array[String] = []
 
 func _initialize() -> void:
-    _run()
+    call_deferred("_run")
 
 func _run() -> void:
+    await process_frame
     var sim = SimulationScript.new()
     root.add_child(sim)
+    await process_frame
     _check(World.RADIUS >= 50000.0, "home planet uses large simulation radius")
     _check(absf(World.TILE_ANGLE - 0.00024) < 0.0000001, "local city tiles use small angular increments")
     _check(World.ground_sagitta(12.0) < 0.01, "local city curvature remains shallow")

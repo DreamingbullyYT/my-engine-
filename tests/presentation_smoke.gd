@@ -7,11 +7,13 @@ var checks := 0
 var failures: Array[String] = []
 
 func _initialize() -> void:
-    _run()
+    call_deferred("_run")
 
 func _run() -> void:
+    await process_frame
     var view = WorldView.new()
     root.add_child(view)
+    await process_frame
     view.size = Vector2(960, 540)
     var buildings: Array = [{"id":"home-1","type":"habitat","angle":World.tile_to_angle(-8.0),"width_tiles":5.0,"workers":0,"operational":true}]
     var citizens: Array = [{"id":"citizen-1","home_id":"home-1","job_building_id":"","position_angle":World.CITY_CENTER_ANGLE}]
@@ -28,6 +30,7 @@ func _run() -> void:
     view.set_presentation_context(WorldView.PresentationContext.CITY_LOCAL)
     _check(view.get_presentation_context() == WorldView.PresentationContext.CITY_LOCAL, "return to city restores the city presentation context")
     view.queue_free()
+    await process_frame
     if failures.is_empty():
         print("PRESENTATION_SMOKE: PASS — %d assertions" % checks)
         quit(0)
