@@ -315,3 +315,10 @@ The first reconstructed source checkpoint after D-026 is now verified by GitHub 
 - Extraction recipes are tied to the building's actual surface sector. Zero/exhausted deposit means no extraction, and output storage overflow must return un-stored material to the deposit rather than deleting geology.
 - Existing saves schema 1–3 remain migratable: deposit sectors are regenerated deterministically from the saved world seed as the player encounters them. Schema 4 stores discovered sector/deposit quantities.
 - CI tests cover seed determinism, finite extraction, exhaustion, save/restore, and the connected starter timber extraction. This slice is pending validation until a new Actions run passes.
+
+
+## Finite-deposit CI parse fix — 2026-11-28
+
+- Workflow run 46189027005 reached Godot 4.7.2 script parsing and found a Variant inference issue in colony_simulation.gd:647. The result of the dynamically held SurfaceDepositSystem object was inferred with := and had no static return type available to GDScript.
+- Changed the local sector variable to an explicit int annotation. The subsequent "invalid new" test message and SaveService nil error were cascading from the ColonySimulation autoload failing to compile; they are not separate runtime failures.
+- No city smoke assertion ran and no APK was exported on run 46189027005. The next Actions run validates this type correction.

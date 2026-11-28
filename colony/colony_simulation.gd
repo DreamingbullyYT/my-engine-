@@ -644,7 +644,7 @@ func get_forecast(resource_id: String, horizon: int = 7) -> Dictionary:
     return _analytics.forecast(resource_id, horizon)
 
 func inspect_surface_deposit(angle: float, resource_id: String) -> Dictionary:
-    var sector := _surface_deposits.sector_for_angle(angle)
+    var sector: int = _surface_deposits.sector_for_angle(angle)
     return _surface_deposits.inspect(sector, resource_id)
 
 func replay_tutorial() -> void:
