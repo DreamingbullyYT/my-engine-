@@ -235,3 +235,11 @@ D-026 reset was followed by the first source reconstruction commit. This checkpo
 - A wide building could validly touch a connected district but be assigned no district because its centre lay farther than the link-gap threshold. The empty ID then prevented withdrawals, creating free construction and breaking later systems.
 - \`district_at(angle, buildings, width_tiles)\` now computes the gap between the candidate footprint and each existing building footprint. Construction passes the actual definition width.
 - Added temporary research-state printouts to the smoke test so the next CI run shows lab staff, district, stock, and summary state if that chain still fails. Remove these diagnostics after the research slice is stable.
+
+
+## Research production timing fixture — 2026-11-28
+
+- CI run \`46187944573\` confirmed the simulation and lab staff assignment work: the research institute was operational, held three workers and was connected to district-1.
+- The lab takes four in-game days to construct. The test originally advanced only five days, leaving only two productive days and approximately 4.1 knowledge, below the eight-knowledge research cost.
+- The smoke test now advances eight days before checking the knowledge stock and starting research. This preserves construction-time gameplay rather than weakening the cost or making the lab instant.
+- Temporary research diagnostics have been removed from the test fixture.

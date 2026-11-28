@@ -44,13 +44,8 @@ func _run() -> void:
     var lab_angle := World.tile_to_angle(-13.0)
     _check(sim.can_place_at("research_lab", lab_angle), "research institute is available without a circular prerequisite")
     _check(sim.build_at("research_lab", lab_angle), "research institute can be built from starter materials")
-    for day_index in range(5):
+    for day_index in range(8):
         sim.advance_day()
-    for building in sim.buildings:
-        if String(building.get("type", "")) == "research_lab":
-            print("RESEARCH_LAB_DEBUG: ", JSON.stringify(building))
-    print("RESEARCH_RESOURCE_DEBUG: ", JSON.stringify(sim.get_resource_summary()))
-    print("RESEARCH_SUMMARY_DEBUG: ", JSON.stringify(sim.get_summary()))
     _check(float(sim.get_resource_summary().get("knowledge", 0.0)) >= 8.0, "research institute produces knowledge through an operating recipe")
     _check(sim.start_research("materials_processing"), "research requires an operating lab and real stored inputs")
     for day_index in range(4):
