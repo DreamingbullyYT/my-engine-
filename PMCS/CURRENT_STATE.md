@@ -227,3 +227,11 @@ D-026 reset was followed by the first source reconstruction commit. This checkpo
 - Restored deferred test startup and explicit frame waits before testing newly added nodes. The presentation smoke test also now waits for \`WorldView._ready()\` and one draw frame before asserting the UI/context lifecycle.
 - This replaces the earlier over-aggressive synchronous-harness adjustment. Watchdog durations remain bounded.
 - The previous CI assertion failures were lifecycle-order artifacts; the feature rules remain unverified until the new run passes.
+
+
+## District attachment uses building footprints — 2026-11-28
+
+- Static/runtime review found \`district_at\` compared a proposed building's centre point to existing district footprints. This differed from placement/access validation, which compares full footprints.
+- A wide building could validly touch a connected district but be assigned no district because its centre lay farther than the link-gap threshold. The empty ID then prevented withdrawals, creating free construction and breaking later systems.
+- \`district_at(angle, buildings, width_tiles)\` now computes the gap between the candidate footprint and each existing building footprint. Construction passes the actual definition width.
+- Added temporary research-state printouts to the smoke test so the next CI run shows lab staff, district, stock, and summary state if that chain still fails. Remove these diagnostics after the research slice is stable.

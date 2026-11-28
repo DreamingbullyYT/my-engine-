@@ -224,7 +224,7 @@ func build_at(building_type: String, angle: float) -> bool:
     if not _routes.is_accessible(angle, width, buildings):
         _set_message("Connect the site to a public path first.")
         return false
-    var district: String = _routes.district_at(angle, buildings)
+    var district: String = _routes.district_at(angle, buildings, width)
     var costs: Dictionary = definition.get("cost", {})
     for resource_id in costs:
         if _ledger.total(buildings, String(resource_id), district) < float(costs[resource_id]):

@@ -45,13 +45,16 @@ func is_accessible(angle: float, width_tiles: float, buildings: Array) -> bool:
             return true
     return false
 
-func district_at(angle: float, buildings: Array) -> String:
+func district_at(angle: float, buildings: Array, width_tiles: float = 0.0) -> String:
     var best_gap := INF
     var result := ""
-    var tile := World.angle_to_tile(angle)
+    var target := Vector2(
+        World.angle_to_tile(angle) - width_tiles * 0.5,
+        World.angle_to_tile(angle) + width_tiles * 0.5
+    )
     for building in buildings:
         var interval := _interval(building)
-        var gap := maxf(0.0, maxf(interval.x - tile, tile - interval.y))
+        var gap := maxf(0.0, maxf(interval.x - target.y, target.x - interval.y))
         if gap < best_gap:
             best_gap = gap
             result = String(building.get("district_id", ""))
