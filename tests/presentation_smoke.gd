@@ -23,16 +23,16 @@ func _run() -> void:
     var citizens: Array = [{"id":"citizen-1","home_id":"home-1","job_building_id":"","position_angle":World.CITY_CENTER_ANGLE}]
     var catalog := {"habitat":{"width_tiles":5.0}}
     view.set_world(buildings, citizens, catalog, 0.25)
-    _check(view.get_presentation_context() == view_script.PresentationContext.CITY_LOCAL, "new world view begins in city context")
+    _check(view.get_presentation_context() == 0, "new world view begins in city context")
     view.begin_placement("habitat")
     _check(view.is_placing(), "touch placement mode can be entered")
     _check(view.get_camera_zoom() > 0.0, "camera has a valid local zoom")
     view.cancel_placement()
     _check(not view.is_placing(), "placement mode can be safely cancelled")
-    view.set_presentation_context(view_script.PresentationContext.SPACE_CONTEXT)
-    _check(view.get_presentation_context() == view_script.PresentationContext.SPACE_CONTEXT, "future space UI receives an explicit presentation context")
-    view.set_presentation_context(view_script.PresentationContext.CITY_LOCAL)
-    _check(view.get_presentation_context() == view_script.PresentationContext.CITY_LOCAL, "return to city restores the city presentation context")
+    view.set_presentation_context(1)
+    _check(view.get_presentation_context() == 1, "future space UI receives an explicit presentation context")
+    view.set_presentation_context(0)
+    _check(view.get_presentation_context() == 0, "return to city restores the city presentation context")
     view.queue_free()
     await process_frame
     if failures.is_empty():

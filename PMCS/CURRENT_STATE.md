@@ -257,3 +257,9 @@ D-026 reset was followed by the first source reconstruction commit. This checkpo
 
 - Dynamic loading was introduced to expose the underlying WorldView parser error. The test still contained two stale references to the removed preload constant \`WorldView\`; these are now read from the dynamically loaded \`view_script\` resource.
 - The next run will distinguish an actual WorldView parser failure from a test-script reference error.
+
+
+## Presentation context test IDs — 2026-11-28
+
+- The previous diagnostic run correctly exposed two remaining references to the deleted \`WorldView\` preload symbol. The test now compares against the explicit stable context IDs (\`0 = CITY_LOCAL\`, \`1 = SPACE_CONTEXT\`) so it can instantiate a dynamically loaded script without referring to a preload constant.
+- The next run will provide the actual dynamic-load parser diagnostic if WorldView itself still has an issue.
