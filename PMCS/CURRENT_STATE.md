@@ -211,3 +211,11 @@ D-026 reset was followed by the first source reconstruction commit. This checkpo
 - Static review found the smoke test placed the 4-tile sawmill at -17.5 tiles next to a 4-tile research institute centred at -13 tiles; their footprints overlap by 0.5 tiles.
 - Moved the test sawmill centre to -18 tiles. Its footprint now clears the research building by 1 tile, remains within the route system's 1.05-tile connection threshold, and still exercises a connected industrial extension.
 - This is a test-fixture correction, not a change to game placement rules. CI validation remains pending.
+
+
+## Follow-up Godot 4.7.2 parse pass — 2026-11-28
+
+- CI run \`46187554282\` reached the city smoke script and found further Variant inference warnings in \`service_system.gd\` (food/water withdrawals) and \`production_system.gd\` (stock query, input withdrawal, output deposit).
+- Added explicit \`float\` declarations for these ledger boundary results. The preceding colony simulation and route graph type-inference errors were corrected in commit \`9960cad\`.
+- The many later test assertion errors in run \`46187554282\` were cascades from these failed dependent scripts and an unconstructed production service, not independent evidence that the housing/path/research rules all failed.
+- CI run \`46187633225\` also used the source before this follow-up and before the sawmill test geometry correction. The next run from the latest main commit is the relevant validation.

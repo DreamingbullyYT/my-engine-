@@ -40,7 +40,7 @@ func run_day(buildings: Array, citizens: Array, ledger, recipes: Dictionary, pri
         var input_ratio := 1.0
         for resource_id in inputs:
             var required := float(inputs[resource_id]) * output_factor
-            var available := ledger.total(buildings, String(resource_id), district_id)
+            var available: float = ledger.total(buildings, String(resource_id), district_id)
             if available <= 0.0:
                 input_ratio = 0.0
                 break
@@ -51,12 +51,12 @@ func run_day(buildings: Array, citizens: Array, ledger, recipes: Dictionary, pri
             continue
         for resource_id in inputs:
             var required := float(inputs[resource_id]) * output_factor
-            var consumed_amount := ledger.withdraw(buildings, district_id, String(resource_id), required)
+            var consumed_amount: float = ledger.withdraw(buildings, district_id, String(resource_id), required)
             consumed[String(resource_id)] = float(consumed.get(String(resource_id), 0.0)) + consumed_amount
         var outputs: Dictionary = recipe.get("outputs", {})
         for resource_id in outputs:
             var amount := float(outputs[resource_id]) * output_factor
-            var accepted := ledger.deposit(buildings, district_id, String(resource_id), amount)
+            var accepted: float = ledger.deposit(buildings, district_id, String(resource_id), amount)
             produced[String(resource_id)] = float(produced.get(String(resource_id), 0.0)) + accepted
             if accepted + 0.0001 < amount:
                 warnings.append("%s is blocked by storage capacity." % String(building.get("label", recipe_id)))

@@ -41,8 +41,8 @@ func daily_resource_service(ledger, buildings: Array, district_id: String, citiz
         return {"food": 1.0, "water": 1.0}
     var food_required := float(citizen_count) * 0.45
     var water_required := float(citizen_count) * 0.35
-    var food_given := ledger.withdraw(buildings, district_id, "food", food_required)
-    var water_given := ledger.withdraw(buildings, district_id, "water", water_required)
+    var food_given: float = ledger.withdraw(buildings, district_id, "food", food_required)
+    var water_given: float = ledger.withdraw(buildings, district_id, "water", water_required)
     return {
         "food": clampf(food_given / food_required, 0.0, 1.0),
         "water": clampf(water_given / water_required, 0.0, 1.0),
