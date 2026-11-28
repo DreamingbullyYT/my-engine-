@@ -243,3 +243,11 @@ D-026 reset was followed by the first source reconstruction commit. This checkpo
 - The lab takes four in-game days to construct. The test originally advanced only five days, leaving only two productive days and approximately 4.1 knowledge, below the eight-knowledge research cost.
 - The smoke test now advances eight days before checking the knowledge stock and starting research. This preserves construction-time gameplay rather than weakening the cost or making the lab instant.
 - Temporary research diagnostics have been removed from the test fixture.
+
+
+## WorldView parser diagnostic isolation — 2026-11-28
+
+- City gate smoke test passed 35/35 assertions on run \`46188023974\`.
+- Presentation smoke then failed at the static preload of \`rendering/world_view.gd\`; the log only showed the generic "Could not preload resource script" diagnostic.
+- Presentation test now uses a dynamic \`load()\` before instantiation so Godot's resource loader can emit the underlying script parse detail. This is diagnostic plumbing; it does not change rendering or gameplay.
+- Android export remains blocked until this presentation test passes.
