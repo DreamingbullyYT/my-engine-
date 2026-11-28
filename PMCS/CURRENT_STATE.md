@@ -181,3 +181,11 @@ D-026 reset was followed by the first source reconstruction commit. This checkpo
 3. User validates installation, city visibility, touch/pinch, safe areas, pause/resume, autosave/load and sustained performance on device.
 4. Continue implementing remaining City Completion Gate items; do not activate any space gameplay until explicit acceptance of city completion.
 
+
+
+## First Actions run after initial rebuild — 2026-11-28
+
+- Workflow run **46187100594** failed during GitHub Actions job setup, before checkout, Godot download, project parsing, tests or APK export.
+- Exact cause in the runner log: GitHub could not resolve the pinned \`actions/setup-java\` commit \`b6effb05e454b25005698d916619bdc6ffcbf961\`.
+- Replaced the invalid reference with the immutable v4 commit \`cf277c60eb25467037889841efdb72551f06f6c3\`, resolved from the official \`actions/setup-java\` repository tag.
+- No game-code test has run yet. The next workflow run remains the first actual Godot validation.
