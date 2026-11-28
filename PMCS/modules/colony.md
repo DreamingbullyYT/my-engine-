@@ -1,5 +1,7 @@
 # Colony module
 
+> **HISTORICAL SOURCE NOTE — D-026 (2026-11-28):** the implementation paths and test files described in this document were removed from the current main tree by the PMCS-only reset. This document preserves the pre-reset module contract and observed prototype state as historical reference. No current colony source implementation exists in the reset snapshot. Recreate the module from this contract and the accepted CITY_PHASE/GAMEPLAY requirements; do not treat old implementation claims as current.
+
 Status: **CITY FOUNDATION + CITIZEN ESSENTIAL-NEEDS SLICE IMPLEMENTED IN SOURCE; CI VALIDATION PENDING; D-024 CITY FEATURE SET IN PROGRESS.**
 Decision references: D-011, D-014–D-019, D-022, D-024.
 Entry point: `colony/colony_simulation.gd`.

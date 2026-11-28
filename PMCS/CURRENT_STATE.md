@@ -4,7 +4,7 @@ Snapshot: 2026-11-28
 
 ## Repository reset — D-026 (CURRENT, AUTHORITATIVE)
 - The user explicitly requested that everything outside PMCS/ be removed from the current repository snapshot, leaving PMCS as the only current repository content.
-- The current main branch is being reset to PMCS only in the same commit that records D-026. Replace this draft note with the resulting exact commit SHA when the commit is created.
+- The PMCS-only reset was committed directly to main as **6f19acfe1b05edd9d668705498a588b161db2d57**. The resulting tree was inspected and contains PMCS/ only; no path outside PMCS/ remains in the current snapshot.
 - The pre-reset source tree, Godot project, Dream Runtime, game scripts, tests, build workflows, and root documentation are not present after the reset. Their previous contents remain in earlier Git history only.
 - Consequently, there is no buildable Godot project, no current CI workflow, no current APK artifact, and no current source/test evidence in the reset tree. Historical CI runs and artifacts do not validate the PMCS-only tree.
 - All existing module notes and code maps are retained as design/history references. Source-specific maps and implementation claims below describe the pre-reset snapshot and must not be mistaken for live files.

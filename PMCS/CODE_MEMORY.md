@@ -1,5 +1,7 @@
 # Codebase Memory and Indexing Strategy
 
+> **HISTORICAL SNAPSHOT AFTER D-026 (2026-11-28):** the current repository contains PMCS only. The source files, scripts, toolchain and Actions workflows described below are absent from the current tree. The maps and CI evidence in this document describe pre-reset commits and are not live indexes or current build evidence. Recreate an indexing pipeline only after new source exists.
+
 Date assessed: 2026-11-27  
 Status: **Hybrid code-memory pipeline verified on the first real GDScript source.** CodeGraphContext and the dedicated GDScript indexer both pass their CI smoke tests.
 

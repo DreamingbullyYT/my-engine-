@@ -1,5 +1,7 @@
 # World view / rendering module
 
+> **HISTORICAL SOURCE NOTE — D-026 (2026-11-28):** the implementation paths and test files described in this document were removed from the current main tree by the PMCS-only reset. This document preserves the pre-reset presentation contract and observations as historical reference. No current renderer/UI source exists in the reset snapshot. Rebuild from D-023, D-025, D-027, MOBILE_UX.md, and CITY_PHASE.md; never restore the old implementation wholesale.
+
 Status: **SIDE-ON CITY VIEW (D-025) ACTIVE IN SOURCE; D-023 SPACE-SCALE REVEAL DEFERRED BY D-024; LOCAL HEADLESS TESTS PASS; CI AND DEVICE VALIDATION PENDING.**
 Decision references: D-016, D-017–D-019, D-022, D-023, D-024, D-025.
 Entry point: `rendering/world_view.gd`.
