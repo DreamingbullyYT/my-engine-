@@ -263,3 +263,11 @@ D-026 reset was followed by the first source reconstruction commit. This checkpo
 
 - The previous diagnostic run correctly exposed two remaining references to the deleted \`WorldView\` preload symbol. The test now compares against the explicit stable context IDs (\`0 = CITY_LOCAL\`, \`1 = SPACE_CONTEXT\`) so it can instantiate a dynamically loaded script without referring to a preload constant.
 - The next run will provide the actual dynamic-load parser diagnostic if WorldView itself still has an issue.
+
+
+## WorldView duplicate helper fix — 2026-11-28
+
+- CI run \`46188238658\` passed the 35-assertion city domain test.
+- Dynamic loading exposed the actual presentation parser error: \`rendering/world_view.gd\` declared \`_citizen_world_x\` twice. Removed the duplicate trailing definition; the earlier helper remains the single implementation used by hit-testing and citizen drawing.
+- Presentation smoke now checks \`Script.can_instantiate()\` before calling \`new()\`, so a future parser failure exits with a clear test result rather than cascading into a non-existent \`new()\` call.
+- The next workflow run is the first one expected to validate both the city domain and WorldView parser/interaction path; Android export remains pending.

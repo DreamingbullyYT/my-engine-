@@ -406,12 +406,3 @@ func _building_color(building_type: String, daylight: float) -> Color:
         "sanitation": color = Color(0.48,0.58,0.47)
         "path": color = Color(0.52,0.46,0.34)
     return color.lerp(color.darkened(0.28), 1.0 - daylight)
-
-func _citizen_world_x(citizen: Dictionary) -> float:
-    var home := _find_building(String(citizen.get("home_id", "")))
-    var job := _find_building(String(citizen.get("job_building_id", "")))
-    var home_x := World.surface_to_local(float(home.get("angle", World.CITY_CENTER_ANGLE))).x if not home.is_empty() else 0.0
-    var work_x := World.surface_to_local(float(job.get("angle", World.CITY_CENTER_ANGLE))).x if not job.is_empty() else home_x
-    var phase := fposmod(_day_fraction * 2.0 + float(absi(String(citizen.get("id", "")).hash()) % 100) / 100.0, 1.0)
-    var commute := phase / 0.25 if phase < 0.25 else (1.0 if phase < 0.7 else 1.0 - (phase - 0.7) / 0.3)
-    return lerpf(home_x, work_x, clampf(commute, 0.0, 1.0))

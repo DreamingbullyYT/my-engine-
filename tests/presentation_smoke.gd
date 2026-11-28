@@ -11,7 +11,7 @@ func _initialize() -> void:
 func _run() -> void:
     await process_frame
     var view_script: Script = load("res://rendering/world_view.gd")
-    if view_script == null:
+    if view_script == null or not view_script.can_instantiate():
         push_error("WorldView failed to load; inspect the preceding Godot parser diagnostic.")
         quit(1)
         return
