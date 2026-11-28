@@ -314,3 +314,11 @@ D-026 reset was followed by the first source reconstruction commit. This checkpo
 - Complete .dmod lifecycle/API integration and mod compatibility tests.
 - User-confirmed Android device validation is still required. CI success is not phone validation.
 - Playable space remains deliberately absent until the user accepts the complete City Completion Gate under D-024. The reserved UI handoff and persistent-world seam remain in place under D-023/D-027.
+
+
+## Underground shaft demolition CI regression — 2026-11-28
+
+- Actions run 46190745062 on source commit e8ddb81e976366eb2e1b1477343278634af2392a failed 3 of 68 city assertions.
+- All failures followed the shaft-demolition assertion: demolition returned false, entrance remained, and the next-excavation test then correctly remained possible. Other underground topology, connectivity and save tests had no failures.
+- Initial code review shows demolition intentionally refuses to destroy a building if its local inventory cannot be transferred into remaining district capacity. The shaft may have accumulated production stock because the current storage ledger allows output in any building's local inventory after dedicated warehouses fill.
+- Added a test diagnostic showing the shaft's report (including local inventory), demolition result and reason. Next run will identify whether the failure is the expected capacity guard or another condition; do not weaken the no-resource-loss rule.
