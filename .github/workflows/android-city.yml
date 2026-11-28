@@ -109,8 +109,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build/reports
-          timeout 180s "$GODOT_BIN" --headless --path . --script res://tests/city_gate_smoke.gd 2>&1 | tee build/reports/city-gate.log
-          timeout 120s "$GODOT_BIN" --headless --path . --script res://tests/presentation_smoke.gd 2>&1 | tee build/reports/presentation.log
+          timeout 90s "$GODOT_BIN" --headless --path . --script res://tests/city_gate_smoke.gd 2>&1 | tee build/reports/city-gate.log
+          timeout 60s "$GODOT_BIN" --headless --path . --script res://tests/presentation_smoke.gd 2>&1 | tee build/reports/presentation.log
 
       - name: Create temporary Android debug signing key
         shell: bash

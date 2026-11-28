@@ -7,10 +7,9 @@ var checks := 0
 var failures: Array[String] = []
 
 func _initialize() -> void:
-    call_deferred("_run")
+    _run()
 
 func _run() -> void:
-    await process_frame
     var view = WorldView.new()
     root.add_child(view)
     view.size = Vector2(960, 540)
@@ -28,7 +27,6 @@ func _run() -> void:
     _check(view.get_presentation_context() == WorldView.PresentationContext.SPACE_CONTEXT, "future space UI receives an explicit presentation context")
     view.set_presentation_context(WorldView.PresentationContext.CITY_LOCAL)
     _check(view.get_presentation_context() == WorldView.PresentationContext.CITY_LOCAL, "return to city restores the city presentation context")
-    await process_frame
     view.queue_free()
     if failures.is_empty():
         print("PRESENTATION_SMOKE: PASS — %d assertions" % checks)

@@ -189,3 +189,10 @@ D-026 reset was followed by the first source reconstruction commit. This checkpo
 - Exact cause in the runner log: GitHub could not resolve the pinned \`actions/setup-java\` commit \`b6effb05e454b25005698d916619bdc6ffcbf961\`.
 - Replaced the invalid reference with the immutable v4 commit \`cf277c60eb25467037889841efdb72551f06f6c3\`, resolved from the official \`actions/setup-java\` repository tag.
 - No game-code test has run yet. The next workflow run remains the first actual Godot validation.
+
+
+## Test-harness determinism adjustment — 2026-11-28
+
+- The first corrected workflow run \`46187150057\` reached the Godot smoke-test step but remained there without completing the step. The runner had passed toolchain checks; no Godot test result or APK result is available yet.
+- Removed unnecessary \`await process_frame\` waits from the two standalone \`SceneTree\` test harnesses and run the test bodies synchronously from \`_initialize\`. Domain nodes call \`_ready\` synchronously when added to the tree, so these checks do not require a separate frame wait.
+- Reduced per-test watchdogs to 90 seconds and 60 seconds respectively so a stalled test fails with a bounded, diagnosable result rather than occupying the job for several minutes.
