@@ -15,7 +15,7 @@ func assign_districts(buildings: Array) -> void:
         var connected: Array[String] = []
         remaining.erase(start_id)
         while not queue.is_empty():
-            var current_id := queue.pop_front()
+            var current_id: String = queue.pop_front()
             connected.append(current_id)
             var current := _find(buildings, current_id)
             var current_interval := _interval(current)

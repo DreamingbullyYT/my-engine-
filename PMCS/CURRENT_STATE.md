@@ -196,3 +196,11 @@ D-026 reset was followed by the first source reconstruction commit. This checkpo
 - The first corrected workflow run \`46187150057\` reached the Godot smoke-test step but remained there without completing the step. The runner had passed toolchain checks; no Godot test result or APK result is available yet.
 - Removed unnecessary \`await process_frame\` waits from the two standalone \`SceneTree\` test harnesses and run the test bodies synchronously from \`_initialize\`. Domain nodes call \`_ready\` synchronously when added to the tree, so these checks do not require a separate frame wait.
 - Reduced per-test watchdogs to 90 seconds and 60 seconds respectively so a stalled test fails with a bounded, diagnosable result rather than occupying the job for several minutes.
+
+
+## Godot 4.7.2 parse findings — 2026-11-28
+
+- Workflow run \`46187150057\` reached the first headless project test and successfully installed/verified the official Godot 4.7.2 editor, Android SDK and export templates.
+- The city script did not parse because Godot 4.7 treats Variant-based \`:=\` inference as an error. Explicit result types were added for district IDs, ledger deposits, research/governance results, production/service/population dictionaries and booleans.
+- \`route_system.gd\` also inferred the queued BFS node ID from \`Array.pop_front()\` as Variant; it is now explicitly typed as String.
+- No city smoke test or presentation smoke test passed on that run; Android APK export was skipped. The new commit is another parse-fix attempt and must be validated by the next Actions run.

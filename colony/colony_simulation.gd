@@ -224,7 +224,7 @@ func build_at(building_type: String, angle: float) -> bool:
     if not _routes.is_accessible(angle, width, buildings):
         _set_message("Connect the site to a public path first.")
         return false
-    var district := _routes.district_at(angle, buildings)
+    var district: String = _routes.district_at(angle, buildings)
     var costs: Dictionary = definition.get("cost", {})
     for resource_id in costs:
         if _ledger.total(buildings, String(resource_id), district) < float(costs[resource_id]):
@@ -332,7 +332,7 @@ func demolish_building(building_id: String) -> bool:
     var moved: Dictionary = {}
     for resource_id in removed.get("inventory", {}):
         var amount := float(removed["inventory"][resource_id])
-        var accepted := _ledger.deposit(buildings, district, String(resource_id), amount)
+        var accepted: float = _ledger.deposit(buildings, district, String(resource_id), amount)
         moved[String(resource_id)] = accepted
         if accepted + 0.0001 < amount:
             for moved_id in moved:
@@ -362,7 +362,7 @@ func cancel_construction(building_id: String) -> bool:
     var moved: Dictionary = {}
     for resource_id in refund:
         var amount := float(refund[resource_id]) * 0.7
-        var accepted := _ledger.deposit(buildings, district, String(resource_id), amount)
+        var accepted: float = _ledger.deposit(buildings, district, String(resource_id), amount)
         moved[String(resource_id)] = accepted
         if accepted + 0.0001 < amount:
             for moved_id in moved:
@@ -396,7 +396,7 @@ func relocate_building(building_id: String, new_angle: float) -> bool:
     return true
 
 func start_research(technology_id: String) -> bool:
-    var ok := _research.start(technology_id, technology_catalog, buildings, _ledger)
+    var ok: bool = _research.start(technology_id, technology_catalog, buildings, _ledger)
     if ok:
         _set_message("Research started: %s." % String(technology_catalog[technology_id].get("label", technology_id)))
         changed.emit()
@@ -405,7 +405,7 @@ func start_research(technology_id: String) -> bool:
     return ok
 
 func set_policy(policy_id: String, enabled: bool) -> bool:
-    var ok := _governance.set_policy(policy_id, enabled, day)
+    var ok: bool = _governance.set_policy(policy_id, enabled, day)
     if ok:
         _set_message("City policy updated.")
         changed.emit()
@@ -467,7 +467,7 @@ func advance_day() -> void:
     _assign_workforce()
     if int(_governance.delegation_level) >= 1:
         _workforce.assign(buildings, citizens, worker_priorities)
-    var production_result := _production.run_day(buildings, citizens, _ledger, recipe_catalog, worker_priorities)
+    var production_result: Dictionary = _production.run_day(buildings, citizens, _ledger, recipe_catalog, worker_priorities)
     last_production = production_result.get("produced", {})
     last_consumption = production_result.get("consumed", {})
     last_warnings = production_result.get("warnings", [])
@@ -483,7 +483,7 @@ func advance_day() -> void:
     for index in range(citizens.size()):
         var citizen: Dictionary = citizens[index]
         var district := String(citizen.get("district_id", ""))
-        var coverage := _services.calculate_coverage(citizen, buildings, service_catalog)
+        var coverage: Dictionary = _services.calculate_coverage(citizen, buildings, service_catalog)
         var supplies: Dictionary = resource_service.get(district, {"food":0.0,"water":0.0})
         coverage["food"] = float(supplies.get("food", 0.0))
         coverage["water"] = float(supplies.get("water", 0.0))
@@ -497,7 +497,7 @@ func advance_day() -> void:
         if float(supplies.get("food", 0.0)) < 0.75 or float(supplies.get("water", 0.0)) < 0.75:
             service_ok = false
     var average_happiness := happiness_total / maxf(1.0, float(citizens.size()))
-    var migration := _population.update_daily(citizens, buildings, average_happiness, service_ok, id_sequence + 1)
+    var migration: Dictionary = _population.update_daily(citizens, buildings, average_happiness, service_ok, id_sequence + 1)
     if bool(migration.get("arrived", false)):
         id_sequence += 1
         var new_citizen := CitizenModel.create_citizen(String(migration["id"]), "Newcomer %d" % id_sequence, int(migration.get("age", 24)))
@@ -508,14 +508,14 @@ func advance_day() -> void:
     if day % 365 == 0:
         for citizen in citizens:
             citizen["age"] = int(citizen.get("age", 20)) + 1
-    var research_finished := _research.advance_day(buildings, technology_catalog)
+    var research_finished: bool = _research.advance_day(buildings, technology_catalog)
     if research_finished:
         _set_message("Research completed: new capabilities are available.")
     _governance.record_faction_approval(average_happiness, _employment_ratio(), _research.progress)
     _governance.run_mayor_day(buildings, citizens, day)
     if int(_governance.delegation_level) >= 3:
         var district := _primary_district()
-        var food_stock := _ledger.total(buildings, "food", district)
+        var food_stock: float = _ledger.total(buildings, "food", district)
         if food_stock < float(citizens.size()) * 1.2:
             _governance.policies["rationing"] = true
         elif food_stock > float(citizens.size()) * 4.0:
