@@ -51,3 +51,12 @@ The separate mining domain owns finite surface deposits; the colony production s
 - `terrain/underground_grid.gd` owns the underground cell-level deposit records and extraction quantities.
 - The surface mining and underground terrain domains are separate sources. A future staffed deep-mine module must explicitly withdraw from a local underground cell and deposit into a connected colony district; it must not turn cell quantities into global inventory automatically.
 - The current milestone exposes finite deposits to cell inspection and tests. Full underground production facilities, workforce and transport remain a later vertical slice.
+
+
+## Inventory eligibility — production outputs only enter valid storage
+
+Building definitions now declare \`accepts_inventory\`. The resource ledger deposits only into buildings that explicitly accept inventory, normally dedicated warehouses and buildings with recipes that need to hold inputs/outputs. Infrastructure, paths, housing and non-inventory service buildings do not become accidental storage containers when warehouse capacity fills.
+
+- Withdrawals still inspect existing inventories across the district, including legacy local stores, to preserve/migrate old saves.
+- Demolition continues to refuse any removal that would destroy local stock when the remaining district capacity cannot preserve it.
+- Regression: completed access shafts must remain empty of unrelated energy/food/timber/water inventory and are demolishable without a false storage-full block.

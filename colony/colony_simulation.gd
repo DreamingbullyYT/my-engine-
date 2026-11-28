@@ -155,7 +155,8 @@ func _make_building(building_id: String, building_type: String, angle: float, co
         "service_id": building_type if definition.has("service_need") else "",
         "district_id": "district-1",
         "inventory": {},
-        "storage_capacity": float(definition.get("storage_capacity", 60.0)),
+        "storage_capacity": float(definition.get("storage_capacity", 0.0)),
+        "accepts_inventory": bool(definition.get("accepts_inventory", not String(definition.get("recipe_id", "")).is_empty() or bool(definition.get("is_storage", false)))),
         "is_storage": bool(definition.get("is_storage", false)),
         "is_path": bool(definition.get("is_path", false)),
         "construction_days_remaining": construction_days,
@@ -767,7 +768,8 @@ func restore_snapshot(snapshot: Dictionary) -> bool:
             var restored: Dictionary = saved.duplicate(true)
             var definition: Dictionary = building_catalog[String(restored["type"])]
             restored["width_tiles"] = float(definition.get("width_tiles", restored.get("width_tiles", 2.0)))
-            restored["storage_capacity"] = float(definition.get("storage_capacity", restored.get("storage_capacity", 60.0)))
+            restored["storage_capacity"] = float(definition.get("storage_capacity", restored.get("storage_capacity", 0.0)))
+            restored["accepts_inventory"] = bool(definition.get("accepts_inventory", not String(definition.get("recipe_id", "")).is_empty() or bool(definition.get("is_storage", false))))
             restored["inventory"] = restored.get("inventory", {})
             restored["condition"] = clampf(float(restored.get("condition", 1.0)), 0.0, 1.0)
             restored["operational"] = bool(restored.get("operational", true))

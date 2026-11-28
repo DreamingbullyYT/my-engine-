@@ -322,3 +322,13 @@ D-026 reset was followed by the first source reconstruction commit. This checkpo
 - All failures followed the shaft-demolition assertion: demolition returned false, entrance remained, and the next-excavation test then correctly remained possible. Other underground topology, connectivity and save tests had no failures.
 - Initial code review shows demolition intentionally refuses to destroy a building if its local inventory cannot be transferred into remaining district capacity. The shaft may have accumulated production stock because the current storage ledger allows output in any building's local inventory after dedicated warehouses fill.
 - Added a test diagnostic showing the shaft's report (including local inventory), demolition result and reason. Next run will identify whether the failure is the expected capacity guard or another condition; do not weaken the no-resource-loss rule.
+
+
+## Inventory eligibility and shaft-demolition correction — 2026-11-28
+
+- Actions run 46191127207 confirmed the three underground-shaft demolition assertions failed because the access shaft had accumulated unrelated district inventory: 2.178 energy, 12.763 timber and 20.059 water.
+- The underlying issue was in \`ResourceLedger.deposit\`: after warehouses filled, it stored general resources inside any building with nominal capacity, even infrastructure/path/housing structures. Demolition correctly refused to destroy that inventory when district storage could not accept it.
+- Added an explicit \`accepts_inventory\` flag to building definitions. Only buildings designed to hold production inputs/outputs or dedicated storage accept deposits. The ledger continues to withdraw legacy local inventories during migration, so old saves do not lose their stock.
+- Restore derives this flag from the current building definition for older snapshots. Access shafts and paths no longer become accidental warehouses; real production buildings and warehouses remain valid inventory holders.
+- Removed the temporary shaft diagnostic and added a regression assertion that non-storage infrastructure remains inventory-empty, then verifies completed-shaft demolition closes that entrance while retaining underground cells.
+- This is a storage-routing correction, not a bypass of the inventory-preservation guard. CI validation pending.

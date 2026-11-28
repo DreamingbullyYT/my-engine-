@@ -13,7 +13,8 @@
       },
       "construction_days": 1,
       "storage_capacity": 70,
-      "is_storage": false
+      "is_storage": false,
+      "accepts_inventory": false
     },
     "generator": {
       "label": "Solar Field",
@@ -27,7 +28,8 @@
         "timber": 4
       },
       "construction_days": 1,
-      "storage_capacity": 45
+      "storage_capacity": 45,
+      "accepts_inventory": true
     },
     "farm": {
       "label": "Food Greenhouse",
@@ -41,7 +43,8 @@
         "timber": 12
       },
       "construction_days": 2,
-      "storage_capacity": 70
+      "storage_capacity": 70,
+      "accepts_inventory": true
     },
     "well": {
       "label": "Water Extractor",
@@ -58,7 +61,8 @@
         "stone": 8
       },
       "construction_days": 2,
-      "storage_capacity": 60
+      "storage_capacity": 60,
+      "accepts_inventory": true
     },
     "warehouse": {
       "label": "District Warehouse",
@@ -73,7 +77,8 @@
         "metal": 14,
         "timber": 10
       },
-      "construction_days": 2
+      "construction_days": 2,
+      "accepts_inventory": true
     },
     "path": {
       "label": "Public Path",
@@ -87,7 +92,8 @@
       },
       "construction_days": 0,
       "storage_capacity": 1,
-      "is_path": true
+      "is_path": true,
+      "accepts_inventory": false
     },
     "woodcutter": {
       "label": "Timber Camp",
@@ -101,7 +107,8 @@
         "credits": 12
       },
       "construction_days": 2,
-      "storage_capacity": 80
+      "storage_capacity": 80,
+      "accepts_inventory": true
     },
     "quarry": {
       "label": "Stone Quarry",
@@ -115,7 +122,8 @@
         "timber": 8
       },
       "construction_days": 2,
-      "storage_capacity": 85
+      "storage_capacity": 85,
+      "accepts_inventory": true
     },
     "ore_mine": {
       "label": "Ore Mine",
@@ -129,7 +137,8 @@
         "timber": 12
       },
       "construction_days": 3,
-      "storage_capacity": 90
+      "storage_capacity": 90,
+      "accepts_inventory": true
     },
     "sawmill": {
       "label": "Lumber Mill",
@@ -145,7 +154,8 @@
       },
       "construction_days": 3,
       "storage_capacity": 80,
-      "requires_tech": "materials_processing"
+      "requires_tech": "materials_processing",
+      "accepts_inventory": true
     },
     "smelter": {
       "label": "Metal Foundry",
@@ -160,7 +170,8 @@
       },
       "construction_days": 3,
       "storage_capacity": 100,
-      "requires_tech": "materials_processing"
+      "requires_tech": "materials_processing",
+      "accepts_inventory": true
     },
     "workshop": {
       "label": "Component Workshop",
@@ -175,7 +186,8 @@
       },
       "construction_days": 4,
       "storage_capacity": 100,
-      "requires_tech": "industrial_design"
+      "requires_tech": "industrial_design",
+      "accepts_inventory": true
     },
     "clinic": {
       "label": "Community Clinic",
@@ -192,7 +204,8 @@
         "credits": 20
       },
       "construction_days": 2,
-      "storage_capacity": 70
+      "storage_capacity": 70,
+      "accepts_inventory": false
     },
     "sanitation": {
       "label": "Sanitation Works",
@@ -209,7 +222,8 @@
         "stone": 14
       },
       "construction_days": 3,
-      "storage_capacity": 90
+      "storage_capacity": 90,
+      "accepts_inventory": true
     },
     "security_post": {
       "label": "Safety Station",
@@ -226,7 +240,8 @@
         "credits": 16
       },
       "construction_days": 2,
-      "storage_capacity": 45
+      "storage_capacity": 45,
+      "accepts_inventory": false
     },
     "school": {
       "label": "Learning Centre",
@@ -243,7 +258,8 @@
         "credits": 25
       },
       "construction_days": 3,
-      "storage_capacity": 75
+      "storage_capacity": 75,
+      "accepts_inventory": false
     },
     "park": {
       "label": "Green Commons",
@@ -260,7 +276,8 @@
         "credits": 15
       },
       "construction_days": 1,
-      "storage_capacity": 30
+      "storage_capacity": 30,
+      "accepts_inventory": false
     },
     "community_center": {
       "label": "Community Hall",
@@ -277,7 +294,8 @@
         "credits": 25
       },
       "construction_days": 2,
-      "storage_capacity": 60
+      "storage_capacity": 60,
+      "accepts_inventory": false
     },
     "research_lab": {
       "label": "Research Institute",
@@ -292,7 +310,8 @@
         "credits": 35
       },
       "construction_days": 4,
-      "storage_capacity": 100
+      "storage_capacity": 100,
+      "accepts_inventory": true
     },
     "market": {
       "label": "Supply Exchange",
@@ -309,7 +328,8 @@
         "credits": 20
       },
       "construction_days": 2,
-      "storage_capacity": 70
+      "storage_capacity": 70,
+      "accepts_inventory": false
     },
     "medicine_lab": {
       "label": "Medical Supply Lab",
@@ -325,7 +345,8 @@
       },
       "construction_days": 4,
       "storage_capacity": 90,
-      "requires_tech": "medical_science"
+      "requires_tech": "medical_science",
+      "accepts_inventory": true
     },
     "civic_hall": {
       "label": "Civic Office",
@@ -343,7 +364,8 @@
       },
       "construction_days": 3,
       "storage_capacity": 60,
-      "requires_tech": "civic_governance"
+      "requires_tech": "civic_governance",
+      "accepts_inventory": false
     },
     "access_shaft": {
       "label": "Access Shaft",
@@ -356,7 +378,8 @@
         "timber": 5
       },
       "construction_days": 2,
-      "storage_capacity": 35
+      "storage_capacity": 35,
+      "accepts_inventory": false
     }
   }
 }

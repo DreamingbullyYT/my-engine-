@@ -44,6 +44,8 @@ func deposit(buildings: Array, district_id: String, resource_id: String, amount:
     )
     for index in order:
         var building: Dictionary = buildings[index]
+        if not bool(building.get("accepts_inventory", false)):
+            continue
         var inventory: Dictionary = building.get("inventory", {})
         var total_stock := 0.0
         for value in inventory.values():
