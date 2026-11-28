@@ -31,3 +31,17 @@ Do not duplicate these values in consumers. Replace the prototype definition wit
 - No real-world units or accuracy claim is made by the prototype constants.
 
 Last source revision: this PMCS update; CI validation pending.
+
+
+## Post-reset city rebuild geometry — 2026-11-28 (source checkpoint; CI pending)
+
+The new source is \`world/home_world_definition.gd\`; it supersedes the earlier normalized prototype radius described above.
+
+- Starting body ID: \`home_world\`.
+- Simulation radius: 50,000 units (game-scale, not a real-world claim).
+- Local surface tile arc length: 12 units.
+- Tile angular interval: 0.00024 radians.
+- The city view is a local side-on/tangent projection of the radial surface. The sagitta comes from the same radius and absolute local surface X coordinate; it is not a separate flat world.
+- \`tile_to_angle\`, \`angle_to_tile\`, \`surface_to_local\`, \`local_to_angle\` and \`ground_sagitta\` are shared geometry functions used by placement and rendering.
+- Only one home-world definition is authored. No moon, asteroid or target body catalogue has been created; there is no planet reveal or space UI during D-024.
+- Geometry regression checks are in \`tests/city_gate_smoke.gd\`. CI and Android visual validation remain pending.

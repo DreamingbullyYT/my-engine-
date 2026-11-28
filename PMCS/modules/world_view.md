@@ -54,3 +54,20 @@ Presentation only. It displays the colony's radial surface and reads building/ci
 - Headless smoke tests verify states and wiring, not visual layout. A physical Android test is required.
 
 Last source revision: D-025 side-on city view; local headless tests pass; CI validation pending.
+
+
+---
+
+## Post-reset rebuild checkpoint — 2026-11-28 (current source; CI pending)
+
+The historical implementation section above describes the removed pre-reset renderer. Current source is a fresh initial rebuild.
+
+- \`rendering/world_view.gd\` is a full-screen Control created by the persistent GameScreen. It draws a side-on city using primitive shapes, a day/night sky, far/near hills, surface and simple underground strata, building silhouettes, and individual residents.
+- All building positions are read as body-relative angles from ColonySimulation. \`world/home_world_definition.gd\` is the single source of body radius and surface mapping.
+- Current body radius is 50,000 simulation units. A local tile spans 12 simulation units, or 0.00024 radians. At the city view scale the ground sagitta is shallow; the projection remains a patch of the authoritative radial surface rather than a separate flat world.
+- Touch and mouse gestures support pan, pinch/wheel zoom, tap selection, citizen/building inspect and placement.
+- Presentation context is explicit: \`CITY_LOCAL\` and a reserved \`SPACE_CONTEXT\`. Only CITY_LOCAL is entered by current gameplay. The UI adapter hides city panels and ignores their input when another context is supplied. No space content/control is implemented or exposed in D-024.
+- The full planet is intentionally not visible during the current city phase. No launch, orbit or celestial-body reveal exists in the current rebuilt source.
+- Art uses code-drawn primitive shapes; it does not add custom image assets. Final art remains user's responsibility and 32×32 px limit.
+
+CI parse, draw smoke and Android device validation remain pending.

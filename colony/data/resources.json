@@ -1,0 +1,17 @@
+{
+  "resources": {
+    "credits": {"label": "Credits", "group": "economy", "starting": 260},
+    "food": {"label": "Food", "group": "essentials", "starting": 110},
+    "water": {"label": "Water", "group": "essentials", "starting": 100},
+    "energy": {"label": "Energy", "group": "utilities", "starting": 40},
+    "timber": {"label": "Timber", "group": "materials", "starting": 45},
+    "stone": {"label": "Stone", "group": "materials", "starting": 30},
+    "ore": {"label": "Ore", "group": "materials", "starting": 0},
+    "metal": {"label": "Metal", "group": "materials", "starting": 55},
+    "planks": {"label": "Planks", "group": "components", "starting": 0},
+    "components": {"label": "Components", "group": "components", "starting": 0},
+    "medical_supplies": {"label": "Medical Supplies", "group": "services", "starting": 8},
+    "knowledge": {"label": "Knowledge", "group": "research", "starting": 0},
+    "waste": {"label": "Waste", "group": "byproducts", "starting": 0}
+  }
+}

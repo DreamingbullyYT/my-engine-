@@ -153,3 +153,31 @@ Earlier source branches were intentionally emptied on 2026-11-27. Historical C++
 ## Reference audit and contextual UI
 - The detailed The Final Earth 2 system audit is in PMCS/REFERENCE_AUDIT_THE_FINAL_EARTH_2.md. It distinguishes official developer/store/update evidence from lower-confidence community wiki material and design deductions.
 - D-027 is accepted: city-specific UI hides automatically when the future persistent world enters a real playable space context. Space UI is deferred until after the City Completion Gate; no space controls are to be shown during the city phase.
+
+
+## Initial city-phase source rebuild — 2026-11-28 (CURRENT CHECKPOINT; CI PENDING)
+
+D-026 reset was followed by the first source reconstruction commit. This checkpoint supersedes the earlier statement that the current tree contains PMCS only; that statement describes the reset commit before this rebuild.
+
+### Current source layout created
+- Official Godot project foundation: \`project.godot\`, \`app/main.tscn\`, Android ARM64 export preset, Android workflow. Godot itself remains unmodified; no custom C++ extension is required for this slice.
+- Radial body geometry: \`world/home_world_definition.gd\`; radius 50,000 simulation units, 12-unit local arc tiles and 0.00024 rad/tile. Rendering, placement and geometry tests consume this shared definition.
+- City presentation: \`rendering/world_view.gd\` and \`ui/screens/game_screen.gd\`; side-on city, day/night sky, distant hills, local ground strata, primitive buildings and residents, touch pan/pinch/tap selection, construction preview, original HUD, inspectors, category filtering and contextual panels.
+- D-027 boundary: explicit \`CITY_LOCAL\` and future \`SPACE_CONTEXT\` presentation states. Only the city context is activated by gameplay; there are no playable space controls or space simulation in this rebuild.
+- Colony domain: data-driven JSON definitions for resources, buildings, recipes and research; citizen model; placement; district/routing; workforce; services; resource ledger; production; research; population; governance; analytics; tutorial; and one colony simulation composition service.
+- Persistence/platform: versioned colony snapshot and JSON save envelope with SHA-256 integrity check, backup, load and automatic save; Android lifecycle pause/resume integration.
+- Mod extension seam: data registration for mod-provided building/resource/technology definitions. This is not yet a complete .dmod lifecycle/API integration.
+- Tests: city integration smoke tests and presentation-context smoke test.
+- CI: official Godot 4.7.2-stable download/checksum, Android export templates, smoke tests and Android ARM64 APK export.
+
+### What this checkpoint does NOT prove
+- No Godot executable was available in the authoring environment. No local Godot parse, headless run, APK build, Actions result, artifact or physical-device behavior is claimed here.
+- The initial rebuild is a broad playable foundation, not City Completion Gate completion. Underground excavation/topology, robust route capacity and time-based cargo, advanced service consumption, hazards, complete migration/lifecycle, broad scenario content, mayor decision autonomy, accessibility/reduced motion, analytics depth, performance profiling and mod API lifecycle remain incomplete.
+- CI must parse and execute the project before any source feature is marked verified. The user's Android device test remains a separate required gate.
+
+### First verification sequence
+1. Inspect the first \`android-city.yml\` workflow run. Fix parse/test/build errors on \`main\` in small commits.
+2. Only after both city and presentation smoke tests pass and Android ARM64 export succeeds, provide the APK artifact.
+3. User validates installation, city visibility, touch/pinch, safe areas, pause/resume, autosave/load and sustained performance on device.
+4. Continue implementing remaining City Completion Gate items; do not activate any space gameplay until explicit acceptance of city completion.
+

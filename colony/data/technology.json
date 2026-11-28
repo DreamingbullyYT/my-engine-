@@ -1,0 +1,12 @@
+{
+  "technologies": {
+    "basic_habitation": {"label":"Basic Habitation","branch":"society","prerequisites":[],"cost":{},"work_required":1,"unlocks":[]},
+    "materials_processing": {"label":"Materials Processing","branch":"industry","prerequisites":["basic_habitation"],"cost":{"credits":30,"knowledge":8},"work_required":8,"unlocks":["sawmill","smelter"]},
+    "industrial_design": {"label":"Industrial Design","branch":"industry","prerequisites":["materials_processing"],"cost":{"credits":55,"knowledge":16},"work_required":12,"unlocks":["workshop"]},
+    "public_science": {"label":"Public Science","branch":"research","prerequisites":["basic_habitation"],"cost":{"credits":35,"knowledge":10},"work_required":10,"unlocks":["research_lab"]},
+    "medical_science": {"label":"Medical Science","branch":"society","prerequisites":["public_science"],"cost":{"credits":45,"knowledge":18},"work_required":12,"unlocks":["medicine_lab"]},
+    "civic_governance": {"label":"Civic Governance","branch":"society","prerequisites":["public_science"],"cost":{"credits":50,"knowledge":20},"work_required":14,"unlocks":["civic_hall"]},
+    "advanced_agriculture": {"label":"Advanced Agriculture","branch":"food","prerequisites":["materials_processing"],"cost":{"credits":40,"knowledge":15},"work_required":11,"unlocks":["advanced_farm_efficiency"]},
+    "community_health": {"label":"Community Health","branch":"society","prerequisites":["medical_science"],"cost":{"credits":55,"knowledge":24},"work_required":15,"unlocks":["health_service_bonus"]}
+  }
+}
