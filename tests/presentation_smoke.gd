@@ -16,9 +16,9 @@ func _run() -> void:
         quit(1)
         return
     var view = view_script.new()
+    view.size = Vector2(960, 540)
     root.add_child(view)
     await process_frame
-    view.size = Vector2(960, 540)
     var buildings: Array = [{"id":"home-1","type":"habitat","angle":World.tile_to_angle(-8.0),"width_tiles":5.0,"workers":0,"operational":true}]
     var citizens: Array = [{"id":"citizen-1","home_id":"home-1","job_building_id":"","position_angle":World.CITY_CENTER_ANGLE}]
     var catalog := {"habitat":{"width_tiles":5.0}}

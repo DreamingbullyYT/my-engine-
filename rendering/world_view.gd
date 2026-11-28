@@ -44,8 +44,14 @@ func _ready() -> void:
     queue_redraw()
 
 func set_world(buildings: Array, citizens: Array, catalog: Dictionary, day_fraction: float, underground_cells: Array = []) -> void:
-    _buildings = buildings.duplicate(true)
-    _citizens = citizens.duplicate(true)
+    _buildings.clear()
+    for building in buildings:
+        if building is Dictionary:
+            _buildings.append(building.duplicate(true))
+    _citizens.clear()
+    for citizen in citizens:
+        if citizen is Dictionary:
+            _citizens.append(citizen.duplicate(true))
     _catalog = catalog.duplicate(true)
     _underground_cells.clear()
     for cell in underground_cells:
@@ -274,6 +280,8 @@ func _is_ghost_valid() -> bool:
     return Placement.is_free(_ghost_angle, float(definition.get("width_tiles", 2.0)), _buildings)
 
 func _draw() -> void:
+    if size.x <= 0.0 or size.y <= 0.0:
+        return
     var daylight := clampf(1.0 - absf(_day_fraction - 0.5) * 2.2, 0.0, 1.0)
     var night := 1.0 - daylight
     var sky := Color(0.055, 0.12, 0.18).lerp(Color(0.39, 0.67, 0.76), daylight)

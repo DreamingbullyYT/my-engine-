@@ -332,3 +332,11 @@ D-026 reset was followed by the first source reconstruction commit. This checkpo
 - Restore derives this flag from the current building definition for older snapshots. Access shafts and paths no longer become accidental warehouses; real production buildings and warehouses remain valid inventory holders.
 - Removed the temporary shaft diagnostic and added a regression assertion that non-storage infrastructure remains inventory-empty, then verifies completed-shaft demolition closes that entrance while retaining underground cells.
 - This is a storage-routing correction, not a bypass of the inventory-preservation guard. CI validation pending.
+
+
+## WorldView headless presentation correction — 2026-11-28
+
+- Underground CI run \`46191267319\` passed the 69-assertion city domain suite, including storage-preserving shaft demolition.
+- Presentation failed because dynamic untyped Array arguments were directly assigned into typed WorldView arrays. The read-model copy now clears and appends validated Dictionary entries for buildings/citizens, matching the underground-cell copy contract.
+- The smoke test now sets the Control size before entering the SceneTree, avoiding an initial zero-size draw. WorldView also guards \`_draw()\` against a zero-sized viewport to prevent invalid degenerate polygons during startup/layout transitions.
+- No Android APK export occurred on the failed run. The next Actions run validates these presentation-only fixes.
