@@ -71,3 +71,15 @@ The historical implementation section above describes the removed pre-reset rend
 - Art uses code-drawn primitive shapes; it does not add custom image assets. Final art remains user's responsibility and 32×32 px limit.
 
 Base city and presentation context passed CI run 46188415591; finite surface mining passed run 46189214609. The latest underground rendering extension awaits CI. Physical Android device validation remains pending.
+
+
+---
+
+# Current checkpoint — core-centred camera, tile grid and stacking (2026-11-29; local tests pass; CI pending)
+
+- Camera: `_camera_arc` is an arc distance from the city centre. A surface position maps to screen as `origin + (sin Δ · R · zoom, (1 − cos Δ) · R · zoom)` with rotation Δ = (arc − camera_arc) / R, so the camera is tangent to the radial surface and the horizon stays level when panning. Zoom range 1.3–4.6 (start 3.0).
+- Buildings are rectangles on the tile grid. Draw order is sorted by `elevation_tiles`; the painter shifts by `v_drop = −elevation × 12`. Hit test is the exact tile rectangle, topmost first.
+- Placement: tapping a flat roof puts the ghost on that roof (`Placement.resolve_elevation`); tapping ground builds on the ground. The ghost snaps flush to neighbours (`snap_angle_at`). The validator callable is `(type, angle, elevation) -> bool` (the colony decides); `placement_confirmed(angle, type, elevation)` reports the choice. The view never builds.
+- Inputs: touch drag pans, pinch zooms, a short tap selects or places; emulated mouse events from Android touch are ignored.
+- Tests: `tests/city_view_smoke.gd` (camera geometry, stacked hit boxes, roof/ground placement, validator) and `tests/presentation_smoke.gd`.
+- Limits: visuals are code-drawn placeholders (≤32×32 px if replaced by textures). No performance numbers from a phone exist yet.

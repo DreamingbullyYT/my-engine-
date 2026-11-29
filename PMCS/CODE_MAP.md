@@ -466,3 +466,14 @@ The sections above refer to the pre-reset tree and are historical. The source pa
 - `tests/city_gate_smoke.gd`: shaft completion, pre-completion access rejection, depth/side branches, disconnected-cell rejection, finite cell deposit depletion, schema roundtrip, shaft demolition and legacy migration.
 - `tests/presentation_smoke.gd`: renderer consumes underground read models without owning them.
 - Next CI run pending. Do not mark the underground slice complete until the tests and Android ARM64 export pass.
+
+
+---
+
+# Current source checkpoint — tile grid, stacking and mobile UI (2026-11-29; local tests pass; CI pending)
+
+- `rendering/city/pixel_painter.gd`, `building_art.gd`, `city_scenery.gd`, `citizen_walkers.gd`: presentation-only drawing in a local (along-ground, up) frame.
+- `rendering/world_view.gd`: core-centred camera, elevation-aware drawing, hit testing and placement ghost.
+- `colony/placement.gd`: 2D tile-rectangle and stacking rules; `colony/colony_simulation.gd`: elevation in build/relocate/demolish/cancel and save schema 6.
+- `ui/game_theme.gd`, `ui/widgets/{pixel_icon,stat_bar,building_card}.gd`, `ui/screens/game_screen.gd`: touch-first HUD, build cards, placement flow, settings.
+- `tests/stacking_smoke.gd`, `tests/city_view_smoke.gd`: added to `.github/workflows/android-city.yml` beside the city and presentation smoke tests.

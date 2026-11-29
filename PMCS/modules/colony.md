@@ -94,3 +94,10 @@ The historical implementation description above records the pre-D-026 prototype.
 - District inventory is still an abstraction. Full roads, vehicles, throughput, travel time, perishable cargo and production queue simulation remain future work.
 - Complete citizen activity/routines, illness/medical input chains, population lifecycle, events/factions depth, underground rooms/services and staffed mining, tutorial integration, deeper analytics and profiling are outstanding.
 - The initial colony and finite surface deposit slices are CI verified. The current underground integration still awaits its own CI run; physical Android validation remains separate.
+
+
+### Stacking and elevation (D-028, 2026-11-29; local tests pass; CI pending)
+- `colony/placement.gd` holds the rectangle rules: `can_place`, `is_free_2d`, `is_supported`, `dependents_of`, `resolve_elevation`, `snap_angle_at`, `layout_is_valid`; `MAX_TOP_TILES` = 16.
+- `buildings.json`: every building has `height_tiles` and `supports_stacking` (habitat, warehouse, clinic, medicine_lab).
+- Building records carry `elevation_tiles`; stacked buildings join the same district as the roof below through the x-adjacency route graph.
+- Save schema 6 stores elevation; schema 1–5 saves restore at elevation 0; invalid or floating layouts are refused. Test: `tests/stacking_smoke.gd`.

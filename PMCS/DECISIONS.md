@@ -328,3 +328,18 @@ Reguli:
 - Layout-ul, culorile, fonturile, iconografia, animațiile și aranjarea exactă rămân originale și nu imită The Final Earth 2.
 
 Rațiune: păstrăm o interfață potrivită managementului orașului fără să o forțăm peste cerințele foarte diferite ale controlului unei nave, menținând în același timp o singură experiență continuă.
+
+
+## D-028 — Clădiri pe grilă pătrată, stivuibile, cu hitbox și texturi pătrate
+Status: ACCEPTED — 2026-11-29 (instrucțiune explicită a utilizatorului).
+Fiecare clădire este un dreptunghi aliniat la grila de tile-uri pătrate (width_tiles × height_tiles, 1 tile = 12 unități de arc), iar hitbox-ul de atingere este exact acel dreptunghi. Texturile clădirilor se desenează din blocuri/tile-uri pătrate (cel mult 32×32 px per fișier, dacă vor fi imagini). Clădirile pot fi stivuite una peste alta, ca mecanică de gen (nu se copiază active, nume sau UI din The Final Earth 2 — D-014).
+
+Reguli:
+- O clădire deasupra solului trebuie să stea integral pe acoperișuri plate ale unor clădiri cu `supports_stacking`, a căror față de sus este exact la baza ei (fără gol, fără sprijin parțial). Tipuri stivuibile acum: habitat, warehouse, clinic, medicine_lab.
+- Dreptunghiurile nu se suprapun; înălțimea maximă a stivei este `MAX_TOP_TILES` (16 tile-uri).
+- O clădire care susține altele nu poate fi demolată, mutată sau anulată până nu sunt eliminate cele de deasupra.
+- Colonia deține elevația (`elevation_tiles`) și înălțimea (`height_tiles`, din catalog); renderul și UI doar le citesc. Salvările folosesc schema 6; salvările mai vechi se încarcă la elevația 0, cu înălțimea din catalog; un layout cu clădiri plutitoare este respins la încărcare.
+- Solul rămâne stratificat neted (fără overlay de blocuri) — respins explicit de utilizator; doar clădirile folosesc textură pătrată.
+- Camera se învârte în jurul nucleului lumii (rază HomeWorldDefinition.RADIUS): orizontul este drept sub cameră oriunde se derulează.
+- Codul de prezentare (pixel painter, building_art, scenery, walkers) a fost reconstruit pe baza codului anterior la cererea explicită a utilizatorului; nu s-a restaurat în bloc, deci D-026 rămâne respectat.
+- Nu declară finalizat City Completion Gate; spațiul rămâne amânat (D-024).

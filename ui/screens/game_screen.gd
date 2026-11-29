@@ -1,29 +1,66 @@
 extends Control
 
+## Persistent main game screen: top status bar, build-card bar, tap-to-place
+## placement bar, menu sheet and a side panel for inspectors and management tabs.
+## It adapts read-only colony state for the WorldView and sends player intent to
+## ColonySimulation; it owns no simulation state. All targets are touch-sized and
+## respect the device safe area.
+
 const WorldViewScript = preload("res://rendering/world_view.gd")
 const ThemeHelper = preload("res://ui/game_theme.gd")
+const PixelIcon = preload("res://ui/widgets/pixel_icon.gd")
+const BuildingCard = preload("res://ui/widgets/building_card.gd")
+const StatBar = preload("res://ui/widgets/stat_bar.gd")
+
+const TOP_HEIGHT := 56.0
+const BOTTOM_HEIGHT := 112.0
+const SIDE_WIDTH := 380.0
+const MARGIN := 10.0
+const SETTINGS_PATH := "user://settings.cfg"
+const CATEGORIES := ["all", "housing", "food", "utilities", "materials", "industry", "services", "logistics", "infrastructure", "research", "governance", "economy"]
+const TABS := ["Build", "Underground", "Residents", "Research", "Policies", "Reports", "Tutorial", "Settings"]
+const CHIP_RESOURCES := ["food", "water", "energy", "credits", "metal", "timber", "stone"]
 
 var _world_view
 var _top_panel: PanelContainer
-var _bottom_panel: PanelContainer
-var _side_panel: PanelContainer
 var _top_content: HBoxContainer
-var _tabs_content: HBoxContainer
-var _build_content: HBoxContainer
-var _build_scroll: ScrollContainer
+var _bottom_panel: PanelContainer
+var _cards_scroll: ScrollContainer
+var _cards_content: HBoxContainer
+var _category_button: Button
+var _category_sheet: PanelContainer
+var _placement_panel: PanelContainer
+var _placement_title: Label
+var _placement_hint: Label
+var _placement_build: Button
+var _placement_cost: HBoxContainer
+var _menu_panel: PanelContainer
+var _side_panel: PanelContainer
+var _side_title: Label
 var _side_content: VBoxContainer
+var _toast_panel: PanelContainer
 var _toast_label: Label
 var _toast_timer: Timer
+var _perf_label: Label
+var _title_label: Label
+var _chip_labels: Dictionary = {}
 var _category := "all"
 var _active_tab := "Build"
 var _selected_building_id := ""
 var _selected_citizen_id := ""
 var _demolish_armed := false
 var _city_ui_active := true
-var _last_summary: Dictionary = {}
+var _ghost_valid := false
+var _safe := Vector4.ZERO
+var _perf_timer := 0.0
+var _show_perf := false
+var _reduced_motion := false
+var _ui_scale := 1.0
+
 
 func _ready() -> void:
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    _load_settings()
     _world_view = WorldViewScript.new()
     _world_view.name = "WorldView"
     _world_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -32,125 +69,330 @@ func _ready() -> void:
     _world_view.citizen_selected.connect(_on_citizen_selected)
     _world_view.empty_tapped.connect(_on_empty_tapped)
     _world_view.placement_confirmed.connect(_on_placement_confirmed)
+    _world_view.placement_changed.connect(_on_placement_changed)
     _world_view.presentation_context_changed.connect(_on_presentation_context_changed)
+    _world_view.set_placement_validator(func(building_type: String, angle: float, elevation: int) -> bool:
+        return ColonySimulation.can_place_at(building_type, angle, elevation))
+    _world_view.set_reduced_motion(_reduced_motion)
     _create_top_bar()
     _create_bottom_bar()
+    _create_placement_bar()
     _create_side_panel()
+    _create_menu()
+    _create_category_sheet()
     _create_toast()
+    _create_perf_label()
     ColonySimulation.changed.connect(_refresh)
     ColonySimulation.message_changed.connect(_show_toast)
     SaveService.save_completed.connect(_on_save_completed)
     SaveService.load_completed.connect(_on_load_completed)
     LocaleService.locale_changed.connect(func(_locale: String): _refresh())
-    _show_tab("Build")
+    get_viewport().size_changed.connect(_apply_layout)
+    _apply_ui_scale()
+    _apply_layout()
     _refresh()
+
+
+func _process(delta: float) -> void:
+    if not _show_perf:
+        return
+    _perf_timer += delta
+    if _perf_timer < 0.5:
+        return
+    _perf_timer = 0.0
+    _perf_label.text = "%d fps · draw %.1f ms · %d buildings · %d residents (%d visible)" % [
+        Engine.get_frames_per_second(), _world_view.get_last_draw_ms(),
+        ColonySimulation.buildings.size(), ColonySimulation.citizens.size(), _world_view.get_visible_walker_count()]
+
+
+# ------------------------------------------------------------------ layout
 
 func _create_top_bar() -> void:
     _top_panel = PanelContainer.new()
-    _top_panel.anchor_left = 0.0
-    _top_panel.anchor_right = 1.0
-    _top_panel.anchor_top = 0.0
-    _top_panel.anchor_bottom = 0.0
-    _top_panel.offset_left = 12.0
-    _top_panel.offset_right = -12.0
-    _top_panel.offset_top = 10.0
-    _top_panel.offset_bottom = 78.0
     ThemeHelper.apply_panel(_top_panel, true)
     add_child(_top_panel)
     _top_content = HBoxContainer.new()
-    _top_content.add_theme_constant_override("separation", 13)
+    _top_content.add_theme_constant_override("separation", 10)
     _top_panel.add_child(_top_content)
+    var menu_button := Button.new()
+    menu_button.custom_minimum_size = Vector2(52.0, 44.0)
+    ThemeHelper.apply_button(menu_button)
+    menu_button.custom_minimum_size = Vector2(52.0, 44.0)
+    menu_button.focus_mode = Control.FOCUS_NONE
+    menu_button.pressed.connect(_toggle_menu)
+    var menu_icon := PixelIcon.new()
+    menu_icon.kind = "menu"
+    menu_icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    menu_button.add_child(menu_icon)
+    _top_content.add_child(menu_button)
+    _title_label = Label.new()
+    ThemeHelper.apply_label(_title_label, 17, ThemeHelper.ACCENT)
+    _title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    _title_label.clip_text = true
+    _title_label.custom_minimum_size.x = 60.0
+    _title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    _top_content.add_child(_title_label)
+    for chip_id in ["people", "happy", "day"]:
+        _top_content.add_child(_make_chip(chip_id, chip_id))
+    for resource_id in CHIP_RESOURCES:
+        _top_content.add_child(_make_chip(resource_id, resource_id))
+
+
+func _make_chip(chip_id: String, icon_kind: String) -> Control:
+    var box := HBoxContainer.new()
+    box.add_theme_constant_override("separation", 4)
+    box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    var icon := PixelIcon.new()
+    icon.kind = icon_kind
+    icon.custom_minimum_size = Vector2(22.0, 22.0)
+    icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    box.add_child(icon)
+    var label := Label.new()
+    label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    ThemeHelper.apply_label(label, 16)
+    box.add_child(label)
+    _chip_labels[chip_id] = label
+    return box
+
 
 func _create_bottom_bar() -> void:
     _bottom_panel = PanelContainer.new()
-    _bottom_panel.anchor_left = 0.0
-    _bottom_panel.anchor_right = 1.0
-    _bottom_panel.anchor_top = 1.0
-    _bottom_panel.anchor_bottom = 1.0
-    _bottom_panel.offset_left = 12.0
-    _bottom_panel.offset_right = -12.0
-    _bottom_panel.offset_top = -142.0
-    _bottom_panel.offset_bottom = -10.0
     ThemeHelper.apply_panel(_bottom_panel, true)
     add_child(_bottom_panel)
-    var layout := VBoxContainer.new()
-    layout.add_theme_constant_override("separation", 7)
-    _bottom_panel.add_child(layout)
-    var tab_scroll := ScrollContainer.new()
-    tab_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-    tab_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-    tab_scroll.custom_minimum_size.y = 44.0
-    layout.add_child(tab_scroll)
-    _tabs_content = HBoxContainer.new()
-    _tabs_content.add_theme_constant_override("separation", 6)
-    tab_scroll.add_child(_tabs_content)
-    var category_picker := OptionButton.new()
-    category_picker.add_item("All")
-    category_picker.set_item_metadata(0, "all")
-    var categories := ["housing","food","utilities","materials","industry","services","logistics","infrastructure","research","governance","economy"]
-    for category in categories:
-        category_picker.add_item(category.capitalize())
-        category_picker.set_item_metadata(category_picker.item_count - 1, category)
-    category_picker.item_selected.connect(func(index: int):
-        _category = String(category_picker.get_item_metadata(index))
-        _refresh_build_cards()
-    )
-    _tabs_content.add_child(category_picker)
-    for tab in ["Build","Underground","Residents","Research","Policies","Reports","Tutorial","Settings"]:
-        var button := _make_button(_tab_label(tab), func(): _show_tab(tab), tab == "Build")
-        button.custom_minimum_size.x = 100.0
-        _tabs_content.add_child(button)
-    _build_scroll = ScrollContainer.new()
-    _build_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-    _build_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-    _build_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    layout.add_child(_build_scroll)
-    _build_content = HBoxContainer.new()
-    _build_content.add_theme_constant_override("separation", 8)
-    _build_scroll.add_child(_build_content)
+    var row := HBoxContainer.new()
+    row.add_theme_constant_override("separation", 8)
+    _bottom_panel.add_child(row)
+    _category_button = Button.new()
+    ThemeHelper.apply_button(_category_button)
+    _category_button.custom_minimum_size = Vector2(104.0, 90.0)
+    _category_button.focus_mode = Control.FOCUS_NONE
+    _category_button.pressed.connect(_toggle_category_sheet)
+    row.add_child(_category_button)
+    _cards_scroll = ScrollContainer.new()
+    _cards_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+    _cards_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    _cards_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    row.add_child(_cards_scroll)
+    _cards_content = HBoxContainer.new()
+    _cards_content.add_theme_constant_override("separation", 8)
+    _cards_scroll.add_child(_cards_content)
+
+
+func _create_placement_bar() -> void:
+    _placement_panel = PanelContainer.new()
+    ThemeHelper.apply_panel(_placement_panel, true)
+    _placement_panel.visible = false
+    add_child(_placement_panel)
+    var row := HBoxContainer.new()
+    row.add_theme_constant_override("separation", 10)
+    _placement_panel.add_child(row)
+    var cancel := _make_button(_t("CANCEL"), _cancel_placement)
+    cancel.custom_minimum_size = Vector2(130.0, 76.0)
+    cancel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    row.add_child(cancel)
+    var info := VBoxContainer.new()
+    info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    info.alignment = BoxContainer.ALIGNMENT_CENTER
+    row.add_child(info)
+    _placement_title = Label.new()
+    ThemeHelper.apply_label(_placement_title, 18, ThemeHelper.ACCENT)
+    info.add_child(_placement_title)
+    _placement_cost = HBoxContainer.new()
+    _placement_cost.add_theme_constant_override("separation", 12)
+    info.add_child(_placement_cost)
+    _placement_hint = Label.new()
+    _placement_hint.autowrap_mode = TextServer.AUTOWRAP_WORD
+    ThemeHelper.apply_label(_placement_hint, 14, ThemeHelper.TEXT_DIM)
+    info.add_child(_placement_hint)
+    _placement_build = _make_button(_t("BUILD_HERE"), func(): _world_view.confirm_placement(), true)
+    _placement_build.custom_minimum_size = Vector2(170.0, 76.0)
+    _placement_build.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    row.add_child(_placement_build)
+
 
 func _create_side_panel() -> void:
     _side_panel = PanelContainer.new()
-    _side_panel.anchor_left = 1.0
-    _side_panel.anchor_right = 1.0
-    _side_panel.anchor_top = 0.0
-    _side_panel.anchor_bottom = 1.0
-    _side_panel.offset_left = -310.0
-    _side_panel.offset_right = -12.0
-    _side_panel.offset_top = 90.0
-    _side_panel.offset_bottom = -160.0
     ThemeHelper.apply_panel(_side_panel, true)
     _side_panel.visible = false
     add_child(_side_panel)
+    var layout := VBoxContainer.new()
+    layout.add_theme_constant_override("separation", 6)
+    _side_panel.add_child(layout)
+    var header := HBoxContainer.new()
+    layout.add_child(header)
+    _side_title = Label.new()
+    ThemeHelper.apply_label(_side_title, 18, ThemeHelper.ACCENT)
+    _side_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    _side_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    _side_title.clip_text = true
+    header.add_child(_side_title)
+    var close_button := Button.new()
+    ThemeHelper.apply_button(close_button)
+    close_button.custom_minimum_size = Vector2(56.0, 48.0)
+    close_button.focus_mode = Control.FOCUS_NONE
+    close_button.pressed.connect(_close_side)
+    var close_icon := PixelIcon.new()
+    close_icon.kind = "close"
+    close_icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    close_button.add_child(close_icon)
+    header.add_child(close_button)
     var scroll := ScrollContainer.new()
     scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
     scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    _side_panel.add_child(scroll)
+    layout.add_child(scroll)
     _side_content = VBoxContainer.new()
     _side_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     _side_content.add_theme_constant_override("separation", 8)
     scroll.add_child(_side_content)
 
+
+func _create_menu() -> void:
+    _menu_panel = PanelContainer.new()
+    ThemeHelper.apply_panel(_menu_panel, true)
+    _menu_panel.visible = false
+    add_child(_menu_panel)
+    var grid := GridContainer.new()
+    grid.columns = 2
+    grid.add_theme_constant_override("h_separation", 8)
+    grid.add_theme_constant_override("v_separation", 8)
+    _menu_panel.add_child(grid)
+    for tab in TABS:
+        var button := _make_button(_tab_label(tab), func(): _on_menu_tab(tab))
+        button.custom_minimum_size = Vector2(190.0, ThemeHelper.TOUCH_MIN)
+        grid.add_child(button)
+    var center := _make_button(_t("CENTER_CITY"), func():
+        _world_view.focus_city()
+        _menu_panel.visible = false
+    )
+    center.custom_minimum_size = Vector2(190.0, ThemeHelper.TOUCH_MIN)
+    grid.add_child(center)
+
+
+func _create_category_sheet() -> void:
+    _category_sheet = PanelContainer.new()
+    ThemeHelper.apply_panel(_category_sheet, true)
+    _category_sheet.visible = false
+    add_child(_category_sheet)
+
+
 func _create_toast() -> void:
+    _toast_panel = PanelContainer.new()
+    ThemeHelper.apply_panel(_toast_panel)
+    _toast_panel.visible = false
+    _toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    add_child(_toast_panel)
     _toast_label = Label.new()
-    _toast_label.anchor_left = 0.0
-    _toast_label.anchor_right = 0.72
-    _toast_label.anchor_top = 0.0
-    _toast_label.anchor_bottom = 0.0
-    _toast_label.offset_left = 18.0
-    _toast_label.offset_right = 0.0
-    _toast_label.offset_top = 85.0
-    _toast_label.offset_bottom = 120.0
     _toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD
-    _toast_label.visible = false
-    ThemeHelper.apply_label(_toast_label, 14, Color(1.0, 0.86, 0.58))
-    add_child(_toast_label)
+    _toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    _toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    ThemeHelper.apply_label(_toast_label, 16, ThemeHelper.ACCENT)
+    _toast_panel.add_child(_toast_label)
     _toast_timer = Timer.new()
     _toast_timer.one_shot = true
     _toast_timer.wait_time = 3.2
-    _toast_timer.timeout.connect(func(): _toast_label.visible = false)
+    _toast_timer.timeout.connect(func(): _toast_panel.visible = false)
     add_child(_toast_timer)
+
+
+func _create_perf_label() -> void:
+    _perf_label = Label.new()
+    _perf_label.visible = false
+    _perf_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    ThemeHelper.apply_label(_perf_label, 13, Color(0.7, 1.0, 0.8))
+    add_child(_perf_label)
+
+
+## Positions every panel from the current safe area. Called on resize.
+func _apply_layout() -> void:
+    if _top_panel == null:
+        return
+    _safe = _read_safe_insets()
+    var left := MARGIN + _safe.x
+    var top := MARGIN + _safe.y
+    var right := MARGIN + _safe.z
+    var bottom := MARGIN + _safe.w
+    _set_rect(_top_panel, left, top, right, 0.0, Vector4(0.0, 0.0, 1.0, 0.0), top + TOP_HEIGHT)
+    var bar_top := -(BOTTOM_HEIGHT + bottom)
+    _anchor_bottom(_bottom_panel, left, right, bar_top, -bottom)
+    _anchor_bottom(_placement_panel, left, right, -(92.0 + bottom), -bottom)
+    var side_top := top + TOP_HEIGHT + 8.0
+    _side_panel.anchor_left = 1.0
+    _side_panel.anchor_right = 1.0
+    _side_panel.anchor_top = 0.0
+    _side_panel.anchor_bottom = 1.0
+    _side_panel.offset_left = -(SIDE_WIDTH + right)
+    _side_panel.offset_right = -right
+    _side_panel.offset_top = side_top
+    _side_panel.offset_bottom = bar_top - 8.0
+    _menu_panel.anchor_left = 0.0
+    _menu_panel.anchor_right = 0.0
+    _menu_panel.anchor_top = 0.0
+    _menu_panel.anchor_bottom = 0.0
+    _menu_panel.offset_left = left
+    _menu_panel.offset_top = side_top
+    _menu_panel.offset_right = left + 410.0
+    _menu_panel.offset_bottom = side_top + 270.0
+    _category_sheet.anchor_left = 0.0
+    _category_sheet.anchor_right = 0.0
+    _category_sheet.anchor_top = 1.0
+    _category_sheet.anchor_bottom = 1.0
+    _category_sheet.offset_left = left
+    _category_sheet.offset_right = left + 420.0
+    _category_sheet.offset_bottom = bar_top - 8.0
+    _category_sheet.offset_top = bar_top - 8.0 - 250.0
+    _toast_panel.anchor_left = 0.5
+    _toast_panel.anchor_right = 0.5
+    _toast_panel.anchor_top = 0.0
+    _toast_panel.anchor_bottom = 0.0
+    _toast_panel.offset_left = -300.0
+    _toast_panel.offset_right = 300.0
+    _toast_panel.offset_top = side_top
+    _toast_panel.offset_bottom = side_top + 56.0
+    _perf_label.position = Vector2(left + 4.0, side_top + 4.0)
+    _world_view.set_ui_insets(top + TOP_HEIGHT, BOTTOM_HEIGHT + bottom)
+
+
+func _set_rect(panel: Control, left: float, top: float, right: float, _unused: float, _anchors: Vector4, bottom_edge: float) -> void:
+    panel.anchor_left = 0.0
+    panel.anchor_right = 1.0
+    panel.anchor_top = 0.0
+    panel.anchor_bottom = 0.0
+    panel.offset_left = left
+    panel.offset_right = -right
+    panel.offset_top = top
+    panel.offset_bottom = bottom_edge
+
+
+func _anchor_bottom(panel: Control, left: float, right: float, top_offset: float, bottom_offset: float) -> void:
+    panel.anchor_left = 0.0
+    panel.anchor_right = 1.0
+    panel.anchor_top = 1.0
+    panel.anchor_bottom = 1.0
+    panel.offset_left = left
+    panel.offset_right = -right
+    panel.offset_top = top_offset
+    panel.offset_bottom = bottom_offset
+
+
+## Display cut-outs and gesture bars in logical pixels (left, top, right, bottom).
+func _read_safe_insets() -> Vector4:
+    var window := DisplayServer.window_get_size()
+    var logical := get_viewport_rect().size
+    if window.x <= 0 or window.y <= 0 or logical.x <= 0.0:
+        return Vector4.ZERO
+    var safe := DisplayServer.get_display_safe_area()
+    var sx := logical.x / float(window.x)
+    var sy := logical.y / float(window.y)
+    var left := clampf(float(safe.position.x) * sx, 0.0, 90.0)
+    var top := clampf(float(safe.position.y) * sy, 0.0, 60.0)
+    var right := clampf(float(window.x - safe.end.x) * sx, 0.0, 90.0)
+    var bottom := clampf(float(window.y - safe.end.y) * sy, 0.0, 60.0)
+    return Vector4(left, top, right, bottom)
+
+
+# ------------------------------------------------------------------ refresh
 
 func _refresh() -> void:
     if not is_instance_valid(_world_view):
@@ -158,105 +400,228 @@ func _refresh() -> void:
     var underground_state: Dictionary = ColonySimulation.get_underground_state()
     _world_view.set_world(ColonySimulation.buildings, ColonySimulation.citizens, ColonySimulation.building_catalog, ColonySimulation.day_fraction, underground_state.get("cells", []))
     _refresh_top()
-    if _active_tab == "Build":
+    if _active_tab == "Build" and not _world_view.is_placing():
         _refresh_build_cards()
-    elif _side_panel.visible:
+    elif _side_panel.visible and _selected_building_id.is_empty() and _selected_citizen_id.is_empty():
         _show_tab(_active_tab)
     if not _selected_building_id.is_empty():
         _show_building_inspector(_selected_building_id)
     elif not _selected_citizen_id.is_empty():
         _show_citizen_inspector(_selected_citizen_id)
 
+
 func _refresh_top() -> void:
-    for child in _top_content.get_children():
-        child.free()
     var summary: Dictionary = ColonySimulation.get_summary()
-    _last_summary = summary
-    var title := Label.new()
-    title.text = ColonySimulation.city_name
-    ThemeHelper.apply_label(title, 17, Color(0.98, 0.84, 0.54))
-    title.custom_minimum_size.x = 145.0
-    title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    _top_content.add_child(title)
-    var people := Label.new()
-    people.text = "%s  %d  ·  %d%%" % [_t("POP"), int(summary.get("population", 0)), int(float(summary.get("happiness", 0.0)) * 100.0)]
-    people.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    ThemeHelper.apply_label(people, 14)
-    _top_content.add_child(people)
-    var day_label := Label.new()
-    day_label.text = "%s %d" % [_t("DAY"), ColonySimulation.day]
-    day_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    ThemeHelper.apply_label(day_label, 14, Color(0.82, 0.89, 0.83))
-    _top_content.add_child(day_label)
+    _title_label.text = ColonySimulation.city_name
+    _chip_labels["people"].text = "%d" % int(summary.get("population", 0))
+    var happiness := float(summary.get("happiness", 0.0))
+    _chip_labels["happy"].text = "%d%%" % int(happiness * 100.0)
+    _chip_labels["happy"].add_theme_color_override("font_color", ThemeHelper.GOOD if happiness >= 0.6 else (ThemeHelper.WARN if happiness >= 0.35 else ThemeHelper.BAD))
+    _chip_labels["day"].text = "%d" % ColonySimulation.day
     var stocks: Dictionary = ColonySimulation.get_resource_summary()
-    for resource_id in ["food","water","energy","credits","timber","stone","metal"]:
-        var stock := Label.new()
-        stock.text = "%s %s" % [_resource_short(resource_id), _format_number(float(stocks.get(resource_id, 0.0)))]
-        stock.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-        ThemeHelper.apply_label(stock, 13, _resource_color(resource_id))
-        _top_content.add_child(stock)
-    var spacer := Control.new()
-    spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    _top_content.add_child(spacer)
-    var save_button := _make_button(_t("SAVE"), func(): SaveService.save_now())
-    save_button.custom_minimum_size.x = 72.0
-    _top_content.add_child(save_button)
+    for resource_id in CHIP_RESOURCES:
+        var amount := float(stocks.get(resource_id, 0.0))
+        var label: Label = _chip_labels[resource_id]
+        label.text = _format_number(amount)
+        var low: bool = resource_id in ["food", "water", "energy"] and amount < float(summary.get("population", 1)) * 1.0
+        label.add_theme_color_override("font_color", ThemeHelper.BAD if low else _resource_color(resource_id))
+
 
 func _refresh_build_cards() -> void:
-    if not is_instance_valid(_build_content):
+    if not is_instance_valid(_cards_content):
         return
-    for child in _build_content.get_children():
+    for child in _cards_content.get_children():
         child.free()
+    _category_button.text = "%s\n▾" % _category_label(_category)
+    var stocks: Dictionary = ColonySimulation.get_resource_summary()
     for building_type in ColonySimulation.get_available_buildings():
         var definition: Dictionary = ColonySimulation.building_catalog.get(building_type, {})
-        var category := String(definition.get("category", "other"))
-        if _category != "all" and category != _category:
+        if _category != "all" and String(definition.get("category", "other")) != _category:
             continue
+        var entries: Array = []
         var costs: Dictionary = definition.get("cost", {})
-        var cost_text := _cost_text(costs)
-        var button := _make_button("%s\n%s" % [String(definition.get("label", building_type)), cost_text], func(): _start_placement(String(building_type)), true)
-        button.custom_minimum_size = Vector2(158.0, 65.0)
-        _build_content.add_child(button)
-    if _build_content.get_child_count() == 0:
+        for resource_id in costs:
+            entries.append({
+                "kind": String(resource_id), "amount": int(costs[resource_id]),
+                "ok": float(stocks.get(resource_id, 0.0)) >= float(costs[resource_id])
+            })
+        var card = BuildingCard.new()
+        card.setup(String(building_type), String(definition.get("label", building_type)), entries, float(definition.get("width_tiles", 3.0)), int(definition.get("height_tiles", -1)))
+        card.tooltip_text = String(definition.get("summary", ""))
+        var captured := String(building_type)
+        card.pressed.connect(func(): _start_placement(captured))
+        _cards_content.add_child(card)
+    if _cards_content.get_child_count() == 0:
         var empty := Label.new()
         empty.text = _t("NO_BUILDINGS")
-        ThemeHelper.apply_label(empty, 13)
-        _build_content.add_child(empty)
+        ThemeHelper.apply_label(empty, 15)
+        _cards_content.add_child(empty)
+
+
+# ------------------------------------------------------------------ menu / sheets
+
+func _toggle_menu() -> void:
+    _category_sheet.visible = false
+    _menu_panel.visible = not _menu_panel.visible
+
+
+func _on_menu_tab(tab: String) -> void:
+    _menu_panel.visible = false
+    _show_tab(tab)
+
+
+func _toggle_category_sheet() -> void:
+    _menu_panel.visible = false
+    if _category_sheet.visible:
+        _category_sheet.visible = false
+        return
+    for child in _category_sheet.get_children():
+        child.free()
+    var grid := GridContainer.new()
+    grid.columns = 3
+    grid.add_theme_constant_override("h_separation", 8)
+    grid.add_theme_constant_override("v_separation", 8)
+    _category_sheet.add_child(grid)
+    var present: Dictionary = {}
+    for building_type in ColonySimulation.get_available_buildings():
+        present[String(ColonySimulation.building_catalog.get(building_type, {}).get("category", "other"))] = true
+    for category in CATEGORIES:
+        if category != "all" and not present.has(category):
+            continue
+        var captured: String = category
+        var button := _make_button(_category_label(category), func():
+            _category = captured
+            _category_sheet.visible = false
+            _refresh_build_cards()
+        , category == _category)
+        button.custom_minimum_size = Vector2(128.0, 52.0)
+        grid.add_child(button)
+    _category_sheet.visible = true
+
+
+# ------------------------------------------------------------------ placement
 
 func _start_placement(building_type: String) -> void:
     _selected_building_id = ""
     _selected_citizen_id = ""
+    _menu_panel.visible = false
+    _category_sheet.visible = false
     _side_panel.visible = false
     _world_view.set_selection()
     _world_view.begin_placement(building_type)
-    _show_toast(_t("TAP_TO_PLACE"))
+    _bottom_panel.visible = false
+    _placement_panel.visible = _city_ui_active
+    _fill_placement_info(building_type)
+
+
+func _fill_placement_info(building_type: String) -> void:
+    var definition: Dictionary = ColonySimulation.building_catalog.get(building_type, {})
+    _placement_title.text = String(definition.get("label", building_type))
+    for child in _placement_cost.get_children():
+        child.free()
+    var stocks: Dictionary = ColonySimulation.get_resource_summary()
+    var costs: Dictionary = definition.get("cost", {})
+    for resource_id in costs:
+        var box := HBoxContainer.new()
+        box.add_theme_constant_override("separation", 4)
+        var icon := PixelIcon.new()
+        icon.kind = String(resource_id)
+        icon.custom_minimum_size = Vector2(20.0, 20.0)
+        box.add_child(icon)
+        var label := Label.new()
+        label.text = str(int(costs[resource_id]))
+        var ok := float(stocks.get(resource_id, 0.0)) >= float(costs[resource_id])
+        ThemeHelper.apply_label(label, 16, ThemeHelper.GOOD if ok else ThemeHelper.BAD)
+        box.add_child(label)
+        _placement_cost.add_child(box)
+    _update_placement_state()
+
+
+func _update_placement_state() -> void:
+    var type_name: String = _world_view.get_placement_type()
+    var definition: Dictionary = ColonySimulation.building_catalog.get(type_name, {})
+    var stocks: Dictionary = ColonySimulation.get_resource_summary()
+    var affordable := true
+    for resource_id in definition.get("cost", {}):
+        if float(stocks.get(resource_id, 0.0)) < float(definition["cost"][resource_id]):
+            affordable = false
+    _placement_build.disabled = not (_ghost_valid and affordable)
+    if not _ghost_valid:
+        _placement_hint.text = _t("PLACE_BLOCKED")
+        _placement_hint.add_theme_color_override("font_color", ThemeHelper.BAD)
+    elif not affordable:
+        _placement_hint.text = _t("PLACE_COST")
+        _placement_hint.add_theme_color_override("font_color", ThemeHelper.WARN)
+    else:
+        _placement_hint.text = _t("PLACE_READY")
+        _placement_hint.add_theme_color_override("font_color", ThemeHelper.GOOD)
+
+
+func _on_placement_changed(valid: bool) -> void:
+    _ghost_valid = valid
+    if _placement_panel.visible:
+        _update_placement_state()
+
+
+func _cancel_placement() -> void:
+    _world_view.cancel_placement()
+    _placement_panel.visible = false
+    _bottom_panel.visible = _city_ui_active
     _refresh_build_cards()
 
-func _on_placement_confirmed(angle: float, building_type: String) -> void:
-    if ColonySimulation.build_at(building_type, angle):
-        _world_view.cancel_placement()
-        _show_toast(ColonySimulation.message)
-    else:
-        _show_toast(ColonySimulation.message)
+
+func _on_placement_confirmed(angle: float, building_type: String, elevation: int) -> void:
+    var built := ColonySimulation.build_at(building_type, angle, elevation)
+    _show_toast(ColonySimulation.message)
+    if built:
+        if building_type == "path":
+            _world_view.repeat_placement()
+            _fill_placement_info(building_type)
+        else:
+            _cancel_placement()
     _refresh()
+
+
+# ------------------------------------------------------------------ selection / inspectors
 
 func _on_building_selected(building_id: String) -> void:
     _selected_building_id = building_id
     _selected_citizen_id = ""
+    _demolish_armed = false
+    _menu_panel.visible = false
     _world_view.set_selection(building_id, "")
     _show_building_inspector(building_id)
+
 
 func _on_citizen_selected(citizen_id: String) -> void:
     _selected_citizen_id = citizen_id
     _selected_building_id = ""
+    _menu_panel.visible = false
     _world_view.set_selection("", citizen_id)
     _show_citizen_inspector(citizen_id)
 
+
 func _on_empty_tapped() -> void:
+    _menu_panel.visible = false
+    _category_sheet.visible = false
+    if _selected_building_id.is_empty() and _selected_citizen_id.is_empty():
+        return
     _selected_building_id = ""
     _selected_citizen_id = ""
+    _demolish_armed = false
     if _active_tab == "Build":
         _side_panel.visible = false
+
+
+func _close_side() -> void:
+    _selected_building_id = ""
+    _selected_citizen_id = ""
+    _demolish_armed = false
+    _world_view.set_selection()
+    _side_panel.visible = false
+    _active_tab = "Build"
+    _refresh_build_cards()
+
 
 func _show_building_inspector(building_id: String) -> void:
     var report: Dictionary = ColonySimulation.get_building_report(building_id)
@@ -264,15 +629,14 @@ func _show_building_inspector(building_id: String) -> void:
         _side_panel.visible = false
         _selected_building_id = ""
         return
-    _side_panel.visible = true
-    _clear_side()
-    _add_heading(String(report.get("label", "Building")))
-    _add_text("%s · %s" % [String(report.get("category", "")), String(report.get("status", ""))])
-    _add_text("%s: %d / %d" % [_t("WORKERS"), int(report.get("workers", 0)), int(report.get("worker_slots", 0))])
-    _add_text("%s: %d%%" % [_t("CONDITION"), int(float(report.get("condition", 1.0)) * 100.0)])
+    _open_side(String(report.get("label", "Building")))
+    _add_text("%s · %s" % [String(report.get("category", "")).capitalize(), String(report.get("status", ""))])
+    _add_bar(_t("CONDITION"), float(report.get("condition", 1.0)))
+    if int(report.get("worker_slots", 0)) > 0:
+        _add_text("%s: %d / %d" % [_t("WORKERS"), int(report.get("workers", 0)), int(report.get("worker_slots", 0))])
     _add_text("%s: %d / 3" % [_t("UPGRADE"), int(report.get("upgrade_level", 0))])
     if int(report.get("construction_days", 0)) > 0:
-        _add_text("%s %d" % [_t("CONSTRUCTION"), int(report.get("construction_days", 0))])
+        _add_text("%s: %d" % [_t("CONSTRUCTION"), int(report.get("construction_days", 0))])
     if not report.get("inputs", {}).is_empty():
         _add_text(_t("INPUTS") + ": " + _cost_text(report.get("inputs", {})))
         _add_text(_t("OUTPUTS") + ": " + _cost_text(report.get("outputs", {})))
@@ -280,20 +644,32 @@ func _show_building_inspector(building_id: String) -> void:
         _add_text(_t("LOCAL_STOCK") + ": " + _cost_text(report.get("inventory", {})))
     var deposit: Dictionary = report.get("deposit", {})
     if not deposit.is_empty():
-        _add_text("Local %s deposit: %s remaining" % [String(deposit.get("resource", "")).capitalize(), _format_number(float(deposit.get("remaining", 0.0)))])
+        _add_text("%s: %s" % [_t("LOCAL_DEPOSIT"), _format_number(float(deposit.get("remaining", 0.0)))])
     if String(report.get("type", "")) == "access_shaft":
-        _add_text("Underground connection: %s" % ("Open" if bool(report.get("underground_entrance", false)) else "Under construction"))
-        _add_text("Sector: %d" % int(report.get("underground_sector", -1)))
-    _add_button(_t("UPGRADE_BUILDING"), func(): ColonySimulation.upgrade_building(building_id))
-    _add_button(_t("REPAIR_BUILDING"), func(): ColonySimulation.repair_building(building_id))
+        _add_text("%s: %s" % [_t("UNDERGROUND_LINK"), _t("OPEN") if bool(report.get("underground_entrance", false)) else _t("UNDER_CONSTRUCTION")])
+    if int(report.get("construction_days", 0)) > 0:
+        _add_button(_t("CANCEL_BUILD"), func():
+            ColonySimulation.cancel_construction(building_id)
+            _show_toast(ColonySimulation.message)
+            _close_side()
+            _refresh()
+        )
+    else:
+        _add_button(_t("UPGRADE_BUILDING"), func():
+            ColonySimulation.upgrade_building(building_id)
+            _show_toast(ColonySimulation.message)
+        , true)
+        _add_button(_t("REPAIR_BUILDING"), func():
+            ColonySimulation.repair_building(building_id)
+            _show_toast(ColonySimulation.message)
+        )
     if _demolish_armed:
         _add_button(_t("CONFIRM_DEMOLISH"), func():
             var success := ColonySimulation.demolish_building(building_id)
             _demolish_armed = false
-            if success:
-                _selected_building_id = ""
-                _side_panel.visible = false
             _show_toast(ColonySimulation.message)
+            if success:
+                _close_side()
             _refresh()
         , true)
     else:
@@ -301,11 +677,7 @@ func _show_building_inspector(building_id: String) -> void:
             _demolish_armed = true
             _show_building_inspector(building_id)
         )
-    _add_button(_t("CLOSE"), func():
-        _selected_building_id = ""
-        _world_view.set_selection()
-        _side_panel.visible = false
-    )
+
 
 func _show_citizen_inspector(citizen_id: String) -> void:
     var report: Dictionary = ColonySimulation.get_citizen_report(citizen_id)
@@ -313,25 +685,27 @@ func _show_citizen_inspector(citizen_id: String) -> void:
         _side_panel.visible = false
         _selected_citizen_id = ""
         return
-    _side_panel.visible = true
-    _clear_side()
-    _add_heading(String(report.get("name", "Resident")))
-    _add_text("%s %d · %s" % [_t("AGE"), int(report.get("age", 0)), String(report.get("status", ""))])
+    _open_side(String(report.get("name", "Resident")))
+    _add_text("%s %d · %s" % [_t("AGE"), int(report.get("age", 0)), String(report.get("status", "")).capitalize()])
+    var activity := String(report.get("activity", ""))
+    if not activity.is_empty():
+        _add_text("%s: %s" % [_t("NOW"), _activity_text(activity)])
     _add_text("%s: %s" % [_t("HOME"), String(report.get("home", ""))])
     _add_text("%s: %s" % [_t("WORKPLACE"), String(report.get("workplace", ""))])
-    _add_text("%s: %d%%" % [_t("HEALTH"), int(float(report.get("health", 0.0)) * 100.0)])
-    _add_text("%s: %d%%" % [_t("HAPPINESS"), int(float(report.get("happiness", 0.0)) * 100.0)])
+    _add_bar(_t("HEALTH"), float(report.get("health", 0.0)))
+    _add_bar(_t("HAPPINESS"), float(report.get("happiness", 0.0)))
     _add_heading(_t("NEEDS"))
     var needs: Dictionary = report.get("needs", {})
     for need in needs:
-        _add_text("%s  %d%%" % [String(need).capitalize(), int(float(needs[need]) * 100.0)])
+        _add_bar(String(need).capitalize(), float(needs[need]))
     _add_heading(_t("HAPPINESS_FACTORS"))
     var breakdown: Dictionary = report.get("happiness_breakdown", {})
     for factor in breakdown:
-        _add_text("%s  %d%%" % [String(factor).capitalize(), int(float(breakdown[factor]) * 100.0)])
+        _add_bar(String(factor).capitalize(), float(breakdown[factor]))
     var job_picker := OptionButton.new()
     job_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    job_picker.add_item(_t("UNASSIGNED"))
+    job_picker.custom_minimum_size.y = ThemeHelper.TOUCH_MIN
+    job_picker.add_item(_t("ASSIGN_JOB"))
     var job_ids: Array[String] = [""]
     for building in ColonySimulation.buildings:
         if int(building.get("worker_slots", 0)) > 0 and bool(building.get("operational", true)):
@@ -340,91 +714,88 @@ func _show_citizen_inspector(citizen_id: String) -> void:
     job_picker.item_selected.connect(func(index: int):
         if index > 0:
             ColonySimulation.assign_worker(citizen_id, job_ids[index], true)
+            _show_toast(ColonySimulation.message)
         _refresh()
     )
     _side_content.add_child(job_picker)
-    _add_button(_t("CLOSE"), func():
-        _selected_citizen_id = ""
-        _world_view.set_selection()
-        _side_panel.visible = false
-    )
+
+
+func _activity_text(activity: String) -> String:
+    var ro := LocaleService.current_locale == "ro"
+    var names := {
+        "sleeping": ["doarme acasă", "sleeping at home"], "working": ["lucrează", "working"],
+        "commuting": ["pe drum", "on the way"], "leisure": ["timp liber", "relaxing"],
+        "visiting_service": ["la un serviciu", "using a service"], "sick_rest": ["se odihnește bolnav", "resting while sick"],
+        "idle": ["fără activitate", "idle"], "resting": ["se odihnește", "resting"]
+    }
+    if names.has(activity):
+        return String(names[activity][0] if ro else names[activity][1])
+    return activity
+
+
+# ------------------------------------------------------------------ tabs
 
 func _show_tab(tab: String) -> void:
     _active_tab = tab
     _selected_building_id = ""
     _selected_citizen_id = ""
     _world_view.set_selection()
-    _world_view.cancel_placement()
+    if _world_view.is_placing():
+        _cancel_placement()
     if tab == "Build":
         _side_panel.visible = false
         _refresh_build_cards()
         return
-    _side_panel.visible = true
-    _clear_side()
+    _open_side(_tab_label(tab))
     match tab:
-        "Underground":
-            _show_underground_tab()
-        "Residents":
-            _show_residents_tab()
-        "Research":
-            _show_research_tab()
-        "Policies":
-            _show_policies_tab()
-        "Reports":
-            _show_reports_tab()
-        "Tutorial":
-            _show_tutorial_tab()
-        "Settings":
-            _show_settings_tab()
-    _refresh_build_cards()
+        "Underground": _show_underground_tab()
+        "Residents": _show_residents_tab()
+        "Research": _show_research_tab()
+        "Policies": _show_policies_tab()
+        "Reports": _show_reports_tab()
+        "Tutorial": _show_tutorial_tab()
+        "Settings": _show_settings_tab()
+
+
+func _open_side(title: String) -> void:
+    _side_panel.visible = _city_ui_active
+    _side_title.text = title
+    _clear_side()
+
 
 func _show_underground_tab() -> void:
-    _add_heading(_t("UNDERGROUND_NETWORK"))
     var state: Dictionary = ColonySimulation.get_underground_state()
     var entrances: Array = state.get("entrances", [])
     var cells: Array = state.get("cells", [])
     var frontier: Array = state.get("frontier", [])
-    _add_text("%d excavated cells · %d access shafts" % [cells.size(), entrances.size()])
-    _add_text("Passages are stable. Digging is uniform and uses no support beams or collapse simulation.")
+    _add_text("%d %s · %d %s" % [cells.size(), _t("EXCAVATED_PASSAGES").to_lower(), entrances.size(), _t("ACCESS_SHAFTS").to_lower()])
+    _add_text(_t("TUNNEL_NOTE"))
     if entrances.is_empty():
-        _add_text("Build an Access Shaft from the Infrastructure category to open the first underground entrance.")
+        _add_text(_t("SHAFT_FIRST"))
         if ColonySimulation.can_build("access_shaft"):
-            _add_button("Place Access Shaft", func():
+            _add_button(_t("PLACE_SHAFT"), func():
                 _category = "infrastructure"
-                _show_tab("Build")
+                _close_side()
                 _start_placement("access_shaft")
             , true)
     else:
         _add_heading(_t("ACCESS_SHAFTS"))
         for entrance_variant in entrances:
             var entrance: Dictionary = entrance_variant
-            _add_text("Sector %d · %s" % [int(entrance.get("sector", 0)), String(entrance.get("shaft_id", ""))])
-    _add_heading(_t("EXCAVATED_PASSAGES"))
-    if cells.is_empty():
-        _add_text("No passages yet. Dig the first cell below a completed shaft.")
-    else:
-        for cell_variant in cells:
-            var cell: Dictionary = cell_variant
-            var resource_id := String(cell.get("deposit_resource", ""))
-            var deposit_text := ""
-            if not resource_id.is_empty() and float(cell.get("deposit_remaining", 0.0)) > 0.0:
-                deposit_text = " · %s %d left" % [resource_id.capitalize(), int(round(float(cell.get("deposit_remaining", 0.0))))]
-            _add_text("Sector %d · depth %d%s" % [int(cell.get("sector", 0)), int(cell.get("depth", 0)), deposit_text])
+            _add_button("%s · #%d" % [_t("FOCUS"), int(entrance.get("sector", 0))], func():
+                _world_view.focus_arc(float(int(entrance.get("sector", 0))) * 12.0)
+            )
     _add_heading(_t("CONNECTED_EXCAVATION"))
     if frontier.is_empty():
-        _add_text("No accessible excavation frontier is available.")
+        _add_text(_t("NO_FRONTIER"))
     else:
         for option_variant in frontier:
             var option: Dictionary = option_variant
             var sector_value := int(option.get("sector", 0))
             var depth_value := int(option.get("depth", 1))
-            _add_button("Excavate sector %d · depth %d" % [sector_value, depth_value],
+            _add_button("%s #%d · %s %d" % [_t("DIG"), sector_value, _t("DEPTH"), depth_value],
                 Callable(self, "_on_excavate_pressed").bind(sector_value, depth_value))
-    _add_button(_t("CLOSE"), func():
-        _side_panel.visible = false
-        _active_tab = "Build"
-        _refresh_build_cards()
-    )
+
 
 func _on_excavate_pressed(sector: int, depth: int) -> void:
     if ColonySimulation.excavate_underground(sector, depth):
@@ -432,14 +803,16 @@ func _on_excavate_pressed(sector: int, depth: int) -> void:
     else:
         _show_toast(ColonySimulation.message)
 
+
 func _show_residents_tab() -> void:
-    _add_heading(_t("RESIDENTS"))
     var search := LineEdit.new()
     search.placeholder_text = _t("SEARCH_RESIDENTS")
     search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    search.custom_minimum_size.y = ThemeHelper.TOUCH_MIN
     _side_content.add_child(search)
     var list := VBoxContainer.new()
     list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    list.add_theme_constant_override("separation", 6)
     _side_content.add_child(list)
     var refresh_list := func(query: String):
         for child in list.get_children():
@@ -453,10 +826,9 @@ func _show_residents_tab() -> void:
             list.add_child(_make_button(label, func(): _on_citizen_selected(id)))
     refresh_list.call("")
     search.text_changed.connect(func(value: String): refresh_list.call(value))
-    _add_text("%d residents" % ColonySimulation.citizens.size())
+
 
 func _show_research_tab() -> void:
-    _add_heading(_t("RESEARCH"))
     var active := ColonySimulation.get_research_state()
     if not String(active.get("active_id", "")).is_empty():
         _add_text("%s: %s (%d%%)" % [_t("ACTIVE_RESEARCH"), String(ColonySimulation.technology_catalog[active["active_id"]].get("label", active["active_id"])), int(float(active.get("progress", 0.0)) * 100.0)])
@@ -472,14 +844,15 @@ func _show_research_tab() -> void:
     if ColonySimulation.get_available_research().is_empty():
         _add_text(_t("NO_RESEARCH"))
 
+
 func _show_policies_tab() -> void:
-    _add_heading(_t("CITY_POLICIES"))
     var state := ColonySimulation.get_governance_state()
     var policies: Dictionary = state.get("policies", {})
     for policy_id in policies:
         var check := CheckButton.new()
         check.text = _policy_label(String(policy_id))
         check.button_pressed = bool(policies[policy_id])
+        check.custom_minimum_size.y = ThemeHelper.TOUCH_MIN
         check.toggled.connect(func(value: bool): ColonySimulation.set_policy(String(policy_id), value))
         _side_content.add_child(check)
     _add_heading(_t("MAYOR"))
@@ -489,13 +862,14 @@ func _show_policies_tab() -> void:
     delegation.max_value = 3
     delegation.step = 1
     delegation.value = int(state.get("delegation", 0))
+    delegation.custom_minimum_size.y = 40.0
     delegation.value_changed.connect(func(value: float): ColonySimulation.set_mayor_delegation(int(value)))
     _side_content.add_child(delegation)
     _add_text("0 — Adviser    1 — Workforce    2 — Priorities    3 — Supply response")
     _add_heading(_t("FACTIONS"))
     var approval: Dictionary = state.get("faction_approval", {})
     for faction in approval:
-        _add_text("%s  %d%%" % [String(faction).capitalize(), int(float(approval[faction]) * 100.0)])
+        _add_bar(String(faction).capitalize(), float(approval[faction]))
     _add_button(_t("PROPOSE_EVENT"), func():
         ColonySimulation.open_city_event()
         _show_tab("Policies")
@@ -510,26 +884,26 @@ func _show_policies_tab() -> void:
                 _show_tab("Policies")
             )
 
+
 func _show_reports_tab() -> void:
-    _add_heading(_t("CITY_REPORT"))
     var summary := ColonySimulation.get_summary()
     _add_text("%s: %d / %d" % [_t("HOUSING"), int(summary.get("housed", 0)), int(summary.get("housing_capacity", 0))])
     _add_text("%s: %d%%" % [_t("EMPLOYMENT"), int(float(summary.get("employed", 0)) / maxf(1.0, float(summary.get("population", 1))) * 100.0)])
-    _add_text("%s: %d%%" % [_t("AVERAGE_HAPPINESS"), int(float(summary.get("happiness", 0.0)) * 100.0)])
+    _add_bar(_t("AVERAGE_HAPPINESS"), float(summary.get("happiness", 0.0)))
     _add_heading(_t("SEVEN_DAY_FORECAST"))
-    for resource_id in ["food","water","energy","credits","metal","timber","knowledge"]:
+    for resource_id in ["food", "water", "energy", "credits", "metal", "timber", "knowledge"]:
         var forecast := ColonySimulation.get_forecast(resource_id, 7)
         var net := float(forecast.get("daily_net", 0.0))
         var projected := float(forecast.get("projected", 0.0))
-        _add_text("%s: %s  (%s/day) → %s" % [_resource_short(resource_id), _format_number(projected), _format_number(net), _t("IN_7_DAYS")])
+        _add_text("%s: %s  (%s/%s) → %s" % [_resource_short(resource_id), _format_number(projected), _format_number(net), _t("DAY").to_lower(), _t("IN_7_DAYS")])
     _add_heading(_t("BOTTLENECKS"))
     for warning in ColonySimulation.last_warnings:
         _add_text("• " + warning)
     if ColonySimulation.last_warnings.is_empty():
         _add_text(_t("NO_ACTIVE_BOTTLENECKS"))
 
+
 func _show_tutorial_tab() -> void:
-    _add_heading(_t("TUTORIAL"))
     var step: Dictionary = ColonySimulation.get_tutorial_step()
     if step.is_empty():
         _add_text(_t("TUTORIAL_COMPLETE"))
@@ -546,17 +920,49 @@ func _show_tutorial_tab() -> void:
         _show_tab("Tutorial")
     )
 
+
 func _show_settings_tab() -> void:
-    _add_heading(_t("SETTINGS"))
     _add_text(_t("CITY_NAME"))
     var name_input := LineEdit.new()
     name_input.text = ColonySimulation.city_name
     name_input.placeholder_text = _t("CITY_NAME")
+    name_input.custom_minimum_size.y = ThemeHelper.TOUCH_MIN
     _side_content.add_child(name_input)
     _add_button(_t("APPLY_NAME"), func(): ColonySimulation.set_city_name(name_input.text))
     _add_heading(_t("LANGUAGE"))
     _add_button("Română", func(): LocaleService.set_locale("ro"))
     _add_button("English", func(): LocaleService.set_locale("en"))
+    _add_heading(_t("DISPLAY"))
+    var large := CheckButton.new()
+    large.text = _t("LARGE_UI")
+    large.button_pressed = _ui_scale > 1.05
+    large.custom_minimum_size.y = ThemeHelper.TOUCH_MIN
+    large.toggled.connect(func(value: bool):
+        _ui_scale = 1.25 if value else 1.0
+        _apply_ui_scale()
+        _save_settings()
+    )
+    _side_content.add_child(large)
+    var motion := CheckButton.new()
+    motion.text = _t("REDUCED_MOTION")
+    motion.button_pressed = _reduced_motion
+    motion.custom_minimum_size.y = ThemeHelper.TOUCH_MIN
+    motion.toggled.connect(func(value: bool):
+        _reduced_motion = value
+        _world_view.set_reduced_motion(value)
+        _save_settings()
+    )
+    _side_content.add_child(motion)
+    var perf := CheckButton.new()
+    perf.text = _t("SHOW_PERF")
+    perf.button_pressed = _show_perf
+    perf.custom_minimum_size.y = ThemeHelper.TOUCH_MIN
+    perf.toggled.connect(func(value: bool):
+        _show_perf = value
+        _perf_label.visible = value
+        _save_settings()
+    )
+    _side_content.add_child(perf)
     _add_heading(_t("SAVE_SYSTEM"))
     _add_button(_t("SAVE_NOW"), func(): SaveService.save_now())
     _add_button(_t("LOAD_SAVE"), func():
@@ -564,79 +970,149 @@ func _show_settings_tab() -> void:
         _refresh()
     )
 
+
+# ------------------------------------------------------------------ settings
+
+func _apply_ui_scale() -> void:
+    get_tree().root.content_scale_factor = _ui_scale
+    _perf_label.visible = _show_perf
+    call_deferred("_apply_layout")
+
+
+func _load_settings() -> void:
+    var config := ConfigFile.new()
+    if config.load(SETTINGS_PATH) != OK:
+        return
+    _ui_scale = float(config.get_value("display", "ui_scale", 1.0))
+    _reduced_motion = bool(config.get_value("display", "reduced_motion", false))
+    _show_perf = bool(config.get_value("display", "show_perf", false))
+    LocaleService.set_locale(String(config.get_value("game", "locale", LocaleService.current_locale)))
+
+
+func _save_settings() -> void:
+    var config := ConfigFile.new()
+    config.set_value("display", "ui_scale", _ui_scale)
+    config.set_value("display", "reduced_motion", _reduced_motion)
+    config.set_value("display", "show_perf", _show_perf)
+    config.set_value("game", "locale", LocaleService.current_locale)
+    config.save(SETTINGS_PATH)
+
+
+# ------------------------------------------------------------------ helpers
+
 func _clear_side() -> void:
     for child in _side_content.get_children():
         child.free()
 
+
 func _add_heading(value: String) -> void:
     var label := Label.new()
     label.text = value
-    ThemeHelper.apply_label(label, 17, Color(0.98, 0.84, 0.54))
+    ThemeHelper.apply_label(label, 18, ThemeHelper.ACCENT)
     label.autowrap_mode = TextServer.AUTOWRAP_WORD
     _side_content.add_child(label)
+
 
 func _add_text(value: String) -> void:
     var label := Label.new()
     label.text = value
     label.autowrap_mode = TextServer.AUTOWRAP_WORD
-    ThemeHelper.apply_label(label, 13)
+    ThemeHelper.apply_label(label, 15)
     _side_content.add_child(label)
+
+
+func _add_bar(label_text: String, value: float) -> void:
+    var bar = StatBar.new()
+    bar.setup(label_text, value)
+    _side_content.add_child(bar)
+
 
 func _add_button(value: String, callback: Callable, primary: bool = false) -> void:
     _side_content.add_child(_make_button(value, callback, primary))
+
 
 func _make_button(value: String, callback: Callable, primary: bool = false) -> Button:
     var button := Button.new()
     button.text = value
     button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    button.focus_mode = Control.FOCUS_NONE
     ThemeHelper.apply_button(button, primary)
     button.pressed.connect(callback)
     return button
 
+
 func _on_presentation_context_changed(context: int) -> void:
     _city_ui_active = context == WorldViewScript.PresentationContext.CITY_LOCAL
+    var placing: bool = _world_view.is_placing()
     _top_panel.visible = _city_ui_active
-    _bottom_panel.visible = _city_ui_active
+    _bottom_panel.visible = _city_ui_active and not placing
+    _placement_panel.visible = _city_ui_active and placing
     _side_panel.visible = _city_ui_active and _side_panel.visible
-    _toast_label.visible = false
-    _top_panel.mouse_filter = Control.MOUSE_FILTER_STOP if _city_ui_active else Control.MOUSE_FILTER_IGNORE
-    _bottom_panel.mouse_filter = Control.MOUSE_FILTER_STOP if _city_ui_active else Control.MOUSE_FILTER_IGNORE
-    _side_panel.mouse_filter = Control.MOUSE_FILTER_STOP if _city_ui_active else Control.MOUSE_FILTER_IGNORE
+    _menu_panel.visible = false
+    _category_sheet.visible = false
+    _toast_panel.visible = false
+    for panel in [_top_panel, _bottom_panel, _placement_panel, _side_panel]:
+        panel.mouse_filter = Control.MOUSE_FILTER_STOP if _city_ui_active else Control.MOUSE_FILTER_IGNORE
+
 
 func _show_toast(value: String) -> void:
-    if not _city_ui_active:
+    if not _city_ui_active or value.is_empty():
         return
     _toast_label.text = value
-    _toast_label.visible = true
+    _toast_panel.visible = true
     _toast_timer.start()
 
-func _on_save_completed(success: bool, value: String) -> void:
+
+func _on_save_completed(_success: bool, value: String) -> void:
     _show_toast(value)
 
-func _on_load_completed(success: bool, value: String) -> void:
+
+func _on_load_completed(_success: bool, value: String) -> void:
     _show_toast(value)
     _refresh()
+
 
 func _tab_label(tab: String) -> String:
     return _t(tab.to_upper())
 
+
+func _category_label(category: String) -> String:
+    return _t("ALL") if category == "all" else _t("CAT_" + category.to_upper())
+
+
 func _t(key: String) -> String:
     var ro := LocaleService.current_locale == "ro"
     var translations := {
-        "ALL":["Toate","All"],"BUILD":["Construire","Build"],"UNDERGROUND":["Subteran","Underground"],"RESIDENTS":["Locuitori","Residents"],"RESEARCH":["Cercetare","Research"],"POLICIES":["Politici","Policies"],"REPORTS":["Rapoarte","Reports"],"TUTORIAL":["Tutorial","Tutorial"],"SETTINGS":["Setări","Settings"],"SAVE":["Salvează","Save"],"POP":["Populație","Pop"],"DAY":["Ziua","Day"],"NO_BUILDINGS":["Nicio clădire în această categorie.","No buildings in this category."],"TAP_TO_PLACE":["Atinge solul pentru amplasare.","Tap the ground to place."],"WORKERS":["Lucrători","Workers"],"CONDITION":["Stare","Condition"],"UPGRADE":["Îmbunătățire","Upgrade"],"CONSTRUCTION":["Construcție zile","Construction days"],"INPUTS":["Intrări","Inputs"],"OUTPUTS":["Ieșiri","Outputs"],"LOCAL_STOCK":["Stoc local","Local stock"],"UNDERGROUND_NETWORK":["Rețea subterană","Underground network"],"ACCESS_SHAFTS":["Puțuri de acces","Access shafts"],"EXCAVATED_PASSAGES":["Tuneluri excavate","Excavated passages"],"CONNECTED_EXCAVATION":["Extindere conectată","Connected excavation"],"UPGRADE_BUILDING":["Îmbunătățește","Upgrade building"],"REPAIR_BUILDING":["Repară","Repair building"],"CONFIRM_DEMOLISH":["Confirmă demolarea","Confirm demolition"],"DEMOLISH":["Demolare","Demolish"],"CLOSE":["Închide","Close"],"AGE":["Vârstă","Age"],"HOME":["Locuință","Home"],"WORKPLACE":["Loc de muncă","Workplace"],"HEALTH":["Sănătate","Health"],"HAPPINESS":["Fericire","Happiness"],"NEEDS":["Nevoi","Needs"],"HAPPINESS_FACTORS":["Factori fericire","Happiness factors"],"UNASSIGNED":["Nealocat","Unassigned"],"SEARCH_RESIDENTS":["Caută locuitori","Search residents"],"ACTIVE_RESEARCH":["Cercetare activă","Active research"],"SELECT_RESEARCH":["Alege o ramură de cercetare.","Select a research branch."],"NO_RESEARCH":["Nicio cercetare disponibilă.","No research available."],"CITY_POLICIES":["Politici urbane","City policies"],"MAYOR":["Primar","Mayor"],"DELEGATION":["Nivel delegare","Delegation level"],"FACTIONS":["Grupuri de interes","Interest groups"],"PROPOSE_EVENT":["Propune un eveniment","Propose an event"],"CITY_REPORT":["Raport oraș","City report"],"HOUSING":["Locuire","Housing"],"EMPLOYMENT":["Ocupare","Employment"],"AVERAGE_HAPPINESS":["Fericire medie","Average happiness"],"SEVEN_DAY_FORECAST":["Prognoză 7 zile","Seven-day forecast"],"IN_7_DAYS":["în 7 zile","in 7 days"],"BOTTLENECKS":["Blocaje","Bottlenecks"],"NO_ACTIVE_BOTTLENECKS":["Nu sunt blocaje active.","No active bottlenecks."],"TUTORIAL_COMPLETE":["Tutorial complet. Sandbox-ul este liber.","Tutorial complete. The sandbox is unrestricted."],"REPLAY_TUTORIAL":["Reia tutorialul","Replay tutorial"],"SKIP_TUTORIAL":["Sari peste tutorial","Skip tutorial"],"CITY_NAME":["Numele orașului","City name"],"APPLY_NAME":["Aplică numele","Apply name"],"LANGUAGE":["Limbă","Language"],"SAVE_SYSTEM":["Sistem salvare","Save system"],"SAVE_NOW":["Salvează acum","Save now"],"LOAD_SAVE":["Încarcă salvarea","Load save"]
+        "ALL":["Toate","All"],"BUILD":["Construire","Build"],"UNDERGROUND":["Subteran","Underground"],"RESIDENTS":["Locuitori","Residents"],"RESEARCH":["Cercetare","Research"],"POLICIES":["Politici","Policies"],"REPORTS":["Rapoarte","Reports"],"TUTORIAL":["Tutorial","Tutorial"],"SETTINGS":["Setări","Settings"],
+        "CAT_HOUSING":["Locuințe","Housing"],"CAT_FOOD":["Hrană","Food"],"CAT_UTILITIES":["Utilități","Utilities"],"CAT_MATERIALS":["Materiale","Materials"],"CAT_INDUSTRY":["Industrie","Industry"],"CAT_SERVICES":["Servicii","Services"],"CAT_LOGISTICS":["Logistică","Logistics"],"CAT_INFRASTRUCTURE":["Infrastructură","Infrastructure"],"CAT_RESEARCH":["Cercetare","Research"],"CAT_GOVERNANCE":["Guvernare","Governance"],"CAT_ECONOMY":["Economie","Economy"],
+        "SAVE":["Salvează","Save"],"POP":["Populație","Pop"],"DAY":["Ziua","Day"],"NO_BUILDINGS":["Nicio clădire în această categorie.","No buildings in this category."],
+        "CANCEL":["Anulează","Cancel"],"BUILD_HERE":["Construiește","Build here"],"CENTER_CITY":["Centrează orașul","Center city"],
+        "PLACE_BLOCKED":["Loc blocat. Alege lângă o cărare sau clădire, sau atinge un acoperiș plat ca să construiești deasupra.","Blocked. Pick a spot next to a path or building, or tap a flat roof to build on top."],"PLACE_COST":["Resurse insuficiente.","Not enough resources."],"PLACE_READY":["Atinge clădirea sau apasă Construiește.","Tap the building or press Build."],
+        "WORKERS":["Lucrători","Workers"],"CONDITION":["Stare","Condition"],"UPGRADE":["Îmbunătățire","Upgrade"],"CONSTRUCTION":["Zile de construcție","Construction days"],"INPUTS":["Intrări","Inputs"],"OUTPUTS":["Ieșiri","Outputs"],"LOCAL_STOCK":["Stoc local","Local stock"],"LOCAL_DEPOSIT":["Zăcământ local rămas","Local deposit left"],"UNDERGROUND_LINK":["Legătură subterană","Underground link"],"OPEN":["Deschisă","Open"],"UNDER_CONSTRUCTION":["În construcție","Under construction"],
+        "CANCEL_BUILD":["Anulează construcția","Cancel construction"],"UPGRADE_BUILDING":["Îmbunătățește","Upgrade building"],"REPAIR_BUILDING":["Repară","Repair building"],"CONFIRM_DEMOLISH":["Confirmă demolarea","Confirm demolition"],"DEMOLISH":["Demolare","Demolish"],
+        "AGE":["Vârstă","Age"],"NOW":["Acum","Now"],"HOME":["Locuință","Home"],"WORKPLACE":["Loc de muncă","Workplace"],"HEALTH":["Sănătate","Health"],"HAPPINESS":["Fericire","Happiness"],"NEEDS":["Nevoi","Needs"],"HAPPINESS_FACTORS":["Factori fericire","Happiness factors"],"ASSIGN_JOB":["Alocă un loc de muncă","Assign a job"],
+        "ACCESS_SHAFTS":["Puțuri de acces","Access shafts"],"EXCAVATED_PASSAGES":["Tuneluri excavate","Excavated passages"],"CONNECTED_EXCAVATION":["Extindere conectată","Connected excavation"],"TUNNEL_NOTE":["Tunelurile sunt stabile: săpatul este uniform, fără grinzi sau prăbușiri.","Passages are stable: digging is uniform, with no supports or collapses."],"SHAFT_FIRST":["Construiește un Puț de acces pentru prima intrare subterană.","Build an Access Shaft to open the first underground entrance."],"PLACE_SHAFT":["Amplasează puț de acces","Place Access Shaft"],"FOCUS":["Mergi la puț","Go to shaft"],"NO_FRONTIER":["Nicio zonă de săpat accesibilă.","No accessible excavation frontier."],"DIG":["Sapă","Dig"],"DEPTH":["adâncime","depth"],
+        "SEARCH_RESIDENTS":["Caută locuitori","Search residents"],"ACTIVE_RESEARCH":["Cercetare activă","Active research"],"SELECT_RESEARCH":["Alege o ramură de cercetare.","Select a research branch."],"NO_RESEARCH":["Nicio cercetare disponibilă.","No research available."],
+        "MAYOR":["Primar","Mayor"],"DELEGATION":["Nivel delegare","Delegation level"],"FACTIONS":["Grupuri de interes","Interest groups"],"PROPOSE_EVENT":["Propune un eveniment","Propose an event"],
+        "HOUSING":["Locuire","Housing"],"EMPLOYMENT":["Ocupare","Employment"],"AVERAGE_HAPPINESS":["Fericire medie","Average happiness"],"SEVEN_DAY_FORECAST":["Prognoză 7 zile","Seven-day forecast"],"IN_7_DAYS":["în 7 zile","in 7 days"],"BOTTLENECKS":["Blocaje","Bottlenecks"],"NO_ACTIVE_BOTTLENECKS":["Nu sunt blocaje active.","No active bottlenecks."],
+        "TUTORIAL_COMPLETE":["Tutorial complet. Sandbox-ul este liber.","Tutorial complete. The sandbox is unrestricted."],"REPLAY_TUTORIAL":["Reia tutorialul","Replay tutorial"],"SKIP_TUTORIAL":["Sari peste tutorial","Skip tutorial"],
+        "CITY_NAME":["Numele orașului","City name"],"APPLY_NAME":["Aplică numele","Apply name"],"LANGUAGE":["Limbă","Language"],"DISPLAY":["Afișare","Display"],"LARGE_UI":["Interfață mare","Large interface"],"REDUCED_MOTION":["Mișcare redusă","Reduced motion"],"SHOW_PERF":["Arată performanța","Show performance"],"SAVE_SYSTEM":["Sistem salvare","Save system"],"SAVE_NOW":["Salvează acum","Save now"],"LOAD_SAVE":["Încarcă salvarea","Load save"]
     }
     if translations.has(key):
         return String(translations[key][0] if ro else translations[key][1])
     return key
 
+
 func _format_number(value: float) -> String:
     return str(int(round(value)))
+
 
 func _cost_text(costs: Dictionary) -> String:
     var parts: Array[String] = []
     for resource_id in costs:
         parts.append("%s %s" % [_resource_short(String(resource_id)), _format_number(float(costs[resource_id]))])
     return " · ".join(parts)
+
 
 func _resource_short(resource_id: String) -> String:
     var labels := {"food":"Food","water":"Water","energy":"Energy","credits":"Cr","timber":"Timber","stone":"Stone","metal":"Metal","ore":"Ore","planks":"Planks","components":"Parts","medical_supplies":"Med","knowledge":"Know"}
@@ -645,9 +1121,11 @@ func _resource_short(resource_id: String) -> String:
         return String(romanian.get(resource_id, resource_id))
     return String(labels.get(resource_id, resource_id))
 
+
 func _resource_color(resource_id: String) -> Color:
-    var colors := {"food":Color(0.81,0.78,0.45),"water":Color(0.49,0.78,0.9),"energy":Color(0.97,0.83,0.46),"credits":Color(0.78,0.84,0.61),"timber":Color(0.79,0.62,0.4),"stone":Color(0.75,0.75,0.72),"metal":Color(0.68,0.81,0.84)}
-    return colors.get(resource_id, Color(0.88,0.93,0.88))
+    var colors := {"food":Color(0.95,0.8,0.55),"water":Color(0.55,0.82,0.98),"energy":Color(0.99,0.88,0.5),"credits":Color(0.9,0.88,0.6),"timber":Color(0.85,0.68,0.46),"stone":Color(0.82,0.82,0.8),"metal":Color(0.72,0.86,0.9)}
+    return colors.get(resource_id, ThemeHelper.TEXT)
+
 
 func _policy_label(policy_id: String) -> String:
     var labels := {"rationing":"Emergency rationing","safety_first":"Prioritize safety","education_fund":"Education funding"}

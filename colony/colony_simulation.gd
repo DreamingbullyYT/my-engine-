@@ -138,7 +138,7 @@ func start_new_game(seed_value: int = 40721) -> void:
     _record_analytics({}, {})
     changed.emit()
 
-func _make_building(building_id: String, building_type: String, angle: float, completed: bool = false) -> Dictionary:
+func _make_building(building_id: String, building_type: String, angle: float, completed: bool = false, elevation: int = 0) -> Dictionary:
     var definition: Dictionary = building_catalog.get(building_type, {})
     var construction_days := 0 if completed else int(definition.get("construction_days", 1))
     return {
@@ -148,6 +148,9 @@ func _make_building(building_id: String, building_type: String, angle: float, co
         "category": String(definition.get("category", "other")),
         "angle": angle,
         "width_tiles": float(definition.get("width_tiles", 2.0)),
+        "height_tiles": int(definition.get("height_tiles", 1)),
+        "elevation_tiles": elevation,
+        "supports_stacking": bool(definition.get("supports_stacking", false)),
         "housing_capacity": int(definition.get("housing_capacity", 0)),
         "worker_slots": int(definition.get("worker_slots", 0)),
         "workers": 0,
@@ -217,21 +220,26 @@ func can_build(building_type: String) -> bool:
         return false
     return true
 
-func can_place_at(building_type: String, angle: float) -> bool:
+func can_place_at(building_type: String, angle: float, elevation: int = 0) -> bool:
     if not can_build(building_type):
         return false
     var definition: Dictionary = building_catalog[building_type]
     var width := float(definition.get("width_tiles", 2.0))
-    return Placement.is_free(angle, width, buildings) and _routes.is_accessible(angle, width, buildings)
+    var height := float(definition.get("height_tiles", 1))
+    return Placement.can_place(angle, width, height, float(elevation), buildings) and _routes.is_accessible(angle, width, buildings)
 
-func build_at(building_type: String, angle: float) -> bool:
+func build_at(building_type: String, angle: float, elevation: int = 0) -> bool:
     if not can_build(building_type):
         _set_message("That building is not unlocked yet.")
         return false
     var definition: Dictionary = building_catalog[building_type]
     var width := float(definition.get("width_tiles", 2.0))
-    if not Placement.is_free(angle, width, buildings):
+    var height := float(definition.get("height_tiles", 1))
+    if not Placement.is_free_2d(angle, width, height, float(elevation), buildings):
         _set_message("There is not enough clear space at that position.")
+        return false
+    if not Placement.is_supported(angle, width, float(elevation), buildings):
+        _set_message("Stacked buildings need a flat, solid roof directly underneath.")
         return false
     if not _routes.is_accessible(angle, width, buildings):
         _set_message("Connect the site to a public path first.")
@@ -245,7 +253,7 @@ func build_at(building_type: String, angle: float) -> bool:
     for resource_id in costs:
         _ledger.withdraw(buildings, district, String(resource_id), float(costs[resource_id]))
     id_sequence += 1
-    var new_building := _make_building("%s-%04d" % [building_type, id_sequence], building_type, angle, false)
+    var new_building := _make_building("%s-%04d" % [building_type, id_sequence], building_type, angle, false, elevation)
     new_building["district_id"] = district
     buildings.append(new_building)
     _routes.assign_districts(buildings)
@@ -332,6 +340,9 @@ func demolish_building(building_id: String) -> bool:
     if index < 0:
         return false
     var building: Dictionary = buildings[index]
+    if not Placement.dependents_of(building, buildings).is_empty():
+        _set_message("Remove the buildings on top of this one first.")
+        return false
     if bool(building.get("is_storage", false)) and _count_type("warehouse") <= 1:
         _set_message("Keep at least one warehouse in the settlement.")
         return false
@@ -373,6 +384,9 @@ func cancel_construction(building_id: String) -> bool:
     var building: Dictionary = buildings[index]
     if int(building.get("construction_days_remaining", 0)) <= 0:
         return false
+    if not Placement.dependents_of(building, buildings).is_empty():
+        _set_message("Remove the buildings on top of this one first.")
+        return false
     var district := String(building.get("district_id", ""))
     var refund: Dictionary = building.get("construction_cost", {})
     var moved: Dictionary = {}
@@ -393,14 +407,18 @@ func cancel_construction(building_id: String) -> bool:
     changed.emit()
     return true
 
-func relocate_building(building_id: String, new_angle: float) -> bool:
+func relocate_building(building_id: String, new_angle: float, new_elevation: int = -1) -> bool:
     var index := _building_index(building_id)
     if index < 0:
         return false
     var building: Dictionary = buildings[index]
+    if not Placement.dependents_of(building, buildings).is_empty():
+        _set_message("Remove the buildings on top before moving this one.")
+        return false
+    var elevation := int(building.get("elevation_tiles", 0)) if new_elevation < 0 else new_elevation
     var copy := buildings.duplicate(true)
     copy.remove_at(index)
-    if not Placement.is_free(new_angle, float(building.get("width_tiles", 1.0)), copy):
+    if not Placement.can_place(new_angle, float(building.get("width_tiles", 1.0)), float(building.get("height_tiles", 1)), float(elevation), copy):
         return false
     if not _routes.is_accessible(new_angle, float(building.get("width_tiles", 1.0)), copy):
         return false
@@ -412,6 +430,7 @@ func relocate_building(building_id: String, new_angle: float) -> bool:
         _set_message("Another access shaft already occupies that underground sector.")
         return false
     building["angle"] = new_angle
+    building["elevation_tiles"] = elevation
     buildings[index] = building
     if is_shaft and new_sector != old_sector:
         _underground.remove_surface_entrance(old_sector, building_id)
@@ -722,7 +741,7 @@ func set_city_name(value: String) -> void:
 
 func get_snapshot() -> Dictionary:
     return {
-        "schema_version": 5, "world_seed": world_seed, "city_name": city_name, "day": day,
+        "schema_version": 6, "world_seed": world_seed, "city_name": city_name, "day": day,
         "surface_deposits": _surface_deposits.get_snapshot(),
         "underground": _underground.get_snapshot(),
         "id_sequence": id_sequence, "citizens": citizens.duplicate(true), "buildings": buildings.duplicate(true),
@@ -737,7 +756,7 @@ func get_snapshot() -> Dictionary:
 
 func restore_snapshot(snapshot: Dictionary) -> bool:
     var version := int(snapshot.get("schema_version", 1))
-    if version < 1 or version > 5:
+    if version < 1 or version > 6:
         return false
     var restored_seed := int(snapshot.get("world_seed", 40721))
     var restored_deposits = SurfaceDepositsScript.new()
@@ -768,6 +787,9 @@ func restore_snapshot(snapshot: Dictionary) -> bool:
             var restored: Dictionary = saved.duplicate(true)
             var definition: Dictionary = building_catalog[String(restored["type"])]
             restored["width_tiles"] = float(definition.get("width_tiles", restored.get("width_tiles", 2.0)))
+            restored["height_tiles"] = int(definition.get("height_tiles", restored.get("height_tiles", 1)))
+            restored["supports_stacking"] = bool(definition.get("supports_stacking", false))
+            restored["elevation_tiles"] = maxi(0, int(restored.get("elevation_tiles", 0)))
             restored["storage_capacity"] = float(definition.get("storage_capacity", restored.get("storage_capacity", 0.0)))
             restored["accepts_inventory"] = bool(definition.get("accepts_inventory", not String(definition.get("recipe_id", "")).is_empty() or bool(definition.get("is_storage", false))))
             restored["inventory"] = restored.get("inventory", {})
@@ -783,6 +805,8 @@ func restore_snapshot(snapshot: Dictionary) -> bool:
         if warehouse_index >= 0 and snapshot.has("resources"):
             buildings[warehouse_index]["inventory"] = snapshot.get("resources", {}).duplicate(true)
     if buildings.is_empty() or citizens.is_empty():
+        return false
+    if not Placement.layout_is_valid(buildings):
         return false
     if version < 5:
         for building in buildings:

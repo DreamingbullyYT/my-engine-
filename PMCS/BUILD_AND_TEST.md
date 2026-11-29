@@ -96,3 +96,7 @@ These headless checks verify state transitions and domain wiring only. They do n
 
 ## City C2 smoke test — pending CI on the current source patch
 The city smoke test now checks the citizen profile contract, age/home/job/workplace/skills/traits/activity fields, individual food/water/rest/housing/social/recreation/safety values, data-driven happiness breakdown, staffed water-pump output, food/water shortage effects on health, citizen inspection, schema-2 snapshot restoration, and schema-1 migration. It also confirms that launchpads remain unavailable and the camera stays city-locked. These checks are a headless domain gate only; they do not prove mobile touch/rendering or the full City Completion Gate.
+
+
+## Stacking and view smoke tests — pending CI (2026-11-29)
+`tests/stacking_smoke.gd` checks tile-rectangle placement rules, roof support (exact contact, no partial or floating support), the stackable-type rule, overlap rejection, dependent-building guards on demolish/move/cancel, schema-6 save round trip, legacy-save migration to elevation 0 and rejection of floating layouts. `tests/city_view_smoke.gd` checks the core-centred camera geometry, stacked square hit boxes and roof/ground tap placement. They passed locally under Godot 4.7.2 headless and are wired into `android-city.yml`; no CI run exists yet. They do not prove phone rendering, touch comfort or frame rate.
