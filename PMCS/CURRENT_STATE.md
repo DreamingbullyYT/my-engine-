@@ -342,12 +342,12 @@ D-026 reset was followed by the first source reconstruction commit. This checkpo
 - No Android APK export occurred on the failed run. The next Actions run validates these presentation-only fixes.
 
 
-## Presentation, mobile UI and stacking checkpoint — 2026-11-29 (LOCAL TESTS PASS; CI PENDING; NOT PHONE VALIDATED)
+## Presentation, mobile UI and stacking checkpoint — 2026-11-29 (CI VERIFIED; NOT PHONE VALIDATED)
 
 - D-028 accepted: tile-grid buildings with square hit boxes and square block textures, and stacking on flat roofs.
 - Camera now pivots around the world core (`world_view.gd`); the horizon stays level wherever the player pans. Ground is concentric strata about the core; it is intentionally smooth (the block-overlay ground was rejected by the user and removed).
 - New presentation modules: `rendering/city/pixel_painter.gd`, `building_art.gd` (23 code-drawn building types on exact tile heights with a faint 12×12 tile grid), `city_scenery.gd` (sky, sun/moon, hills, clouds, strata), `citizen_walkers.gd` (reads citizen `activity`/`activity_target_id` when the colony publishes them, otherwise a day/night fallback; presentation only).
 - Mobile UI rebuilt: top status bar, bottom build-card bar with live art, placement flow (card → ghost → tap to move/stack → Build here), side panel, menu sheet, 56 px minimum touch targets, safe-area insets, UI scale, reduced motion, perf overlay. Settings persist in `user://settings.cfg`.
 - Colony: `colony/placement.gd` gained the 2D rectangle/stacking API; `ColonySimulation.can_place_at/build_at/relocate_building` take an elevation; demolish/cancel/relocate refuse when other buildings rest on top; save schema 6.
-- Tests run locally with Godot 4.7.2 headless: `city_gate_smoke` (69), `presentation_smoke` (7), `stacking_smoke` (57), `city_view_smoke` (16). All four were added to `android-city.yml`; **no CI run exists for this change yet**. Screenshots were taken under xvfb/llvmpipe, not on a phone.
+- Tests run locally with Godot 4.7.2 headless: `city_gate_smoke` (69), `presentation_smoke` (7), `stacking_smoke` (57), `city_view_smoke` (16). All four are in `android-city.yml`. Actions run 46264880594 on commit b37ccf503096c734b2dc1a989d0b4dca06d15606 passed all four (69 / 7 / 57 / 16 assertions) and exported the Android ARM64 debug APK (artifact `dream-engine-city-b37ccf503096c734b2dc1a989d0b4dca06d15606-android-arm64`, id 15311642089, 28,264,775 bytes, expires 2026-12-29). The APK has not been installed or run on a phone by anyone. Screenshots were taken under xvfb/llvmpipe, not on a phone.
 - Not done and still open for the City Completion Gate: logistics with capacity and transport time, underground buildings and services, simulation-side complete citizen routines, economic progression and scenarios, optimization/measurement, and physical-phone validation. The city is NOT complete; space stays postponed (D-024).

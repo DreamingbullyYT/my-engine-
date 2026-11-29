@@ -75,7 +75,7 @@ Base city and presentation context passed CI run 46188415591; finite surface min
 
 ---
 
-# Current checkpoint — core-centred camera, tile grid and stacking (2026-11-29; local tests pass; CI pending)
+# Current checkpoint — core-centred camera, tile grid and stacking (2026-11-29; CI verified in run 46264880594; phone validation pending)
 
 - Camera: `_camera_arc` is an arc distance from the city centre. A surface position maps to screen as `origin + (sin Δ · R · zoom, (1 − cos Δ) · R · zoom)` with rotation Δ = (arc − camera_arc) / R, so the camera is tangent to the radial surface and the horizon stays level when panning. Zoom range 1.3–4.6 (start 3.0).
 - Buildings are rectangles on the tile grid. Draw order is sorted by `elevation_tiles`; the painter shifts by `v_drop = −elevation × 12`. Hit test is the exact tile rectangle, topmost first.

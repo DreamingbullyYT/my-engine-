@@ -470,7 +470,7 @@ The sections above refer to the pre-reset tree and are historical. The source pa
 
 ---
 
-# Current source checkpoint — tile grid, stacking and mobile UI (2026-11-29; local tests pass; CI pending)
+# Current source checkpoint — tile grid, stacking and mobile UI (2026-11-29; CI verified in run 46264880594)
 
 - `rendering/city/pixel_painter.gd`, `building_art.gd`, `city_scenery.gd`, `citizen_walkers.gd`: presentation-only drawing in a local (along-ground, up) frame.
 - `rendering/world_view.gd`: core-centred camera, elevation-aware drawing, hit testing and placement ghost.
