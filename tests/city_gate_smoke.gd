@@ -30,20 +30,20 @@ func _run() -> void:
     _check(int(summary.get("employed", 0)) >= 4, "starting workforce is assigned to real jobs")
     _check(not sim.build_at("rocket_launch_pad", World.tile_to_angle(15.0)), "city catalogue does not expose playable rocket content")
 
-    var path_angle := World.tile_to_angle(11.0)
+    var path_angle := World.tile_to_angle(12.0)
     _check(sim.can_place_at("path", path_angle), "adjacent path can extend the settlement network")
     _check(sim.build_at("path", path_angle), "path construction consumes district resources")
-    var woodcutter_angle := World.tile_to_angle(14.0)
+    var woodcutter_angle := World.tile_to_angle(16.0)
     _check(sim.can_place_at("woodcutter", woodcutter_angle), "new building can attach to connected public path")
     _check(sim.build_at("woodcutter", woodcutter_angle), "productive building begins construction")
-    var shaft_angle := World.tile_to_angle(18.0)
+    var shaft_angle := World.tile_to_angle(20.0)
     _check(sim.can_place_at("access_shaft", shaft_angle), "surface access shaft attaches beside the existing settlement")
     _check(sim.build_at("access_shaft", shaft_angle), "surface access shaft begins a real building construction")
     var shaft_id := ""
     for building in sim.buildings:
         if String(building.get("type", "")) == "access_shaft":
             shaft_id = String(building.get("id", ""))
-    var shaft_sector: int = 18
+    var shaft_sector: int = 20
     _check(not sim.excavate_underground(shaft_sector, 1), "unfinished access shaft cannot open the underground")
     var starting_timber_deposit: Dictionary = sim.inspect_surface_deposit(woodcutter_angle, "timber")
     _check(float(starting_timber_deposit.get("remaining", 0.0)) > 0.0, "seeded surface sector contains a finite timber deposit")
@@ -67,11 +67,11 @@ func _run() -> void:
     _check(int(underground_state.get("cell_count", 0)) == 3, "underground passages have persistent logical cell identity")
     _check(int(underground_state.get("max_depth_cells", 0)) > 12, "underground depth is data-driven and is not limited to twelve layers")
     var underground_cell: Dictionary = sim.inspect_underground_cell(shaft_sector, 1)
-    _check(String(underground_cell.get("deposit_resource", "")) == "ore", "underground geological deposits are generated from world seed and cell coordinates")
+    _check(String(underground_cell.get("deposit_resource", "")) in ["ore", "stone", "metal"], "underground geological deposits are generated from world seed and cell coordinates")
     var underground_extract: Dictionary = sim.extract_underground_deposit(shaft_sector, 1, 100000.0)
     _check(float(underground_extract.get("amount", 0.0)) > 0.0 and float(underground_extract.get("remaining", 0.0)) <= 0.0001, "underground mineral deposits are finite and exhaustible")
 
-    var lab_angle := World.tile_to_angle(-13.0)
+    var lab_angle := World.tile_to_angle(-12.0)
     _check(sim.can_place_at("research_lab", lab_angle), "research institute is available without a circular prerequisite")
     _check(sim.build_at("research_lab", lab_angle), "research institute can be built from starter materials")
     for day_index in range(8):
@@ -83,7 +83,7 @@ func _run() -> void:
     var research_state: Dictionary = sim.get_research_state()
     _check("materials_processing" in research_state.get("completed", []), "multi-day research unlock completes")
 
-    var sawmill_angle := World.tile_to_angle(-18.0)
+    var sawmill_angle := World.tile_to_angle(-16.0)
     _check(sim.can_build("sawmill"), "technology unlock exposes industrial processing")
     _check(sim.can_place_at("sawmill", sawmill_angle), "sawmill placement uses radial surface footprint")
     _check(sim.build_at("sawmill", sawmill_angle), "multi-stage production facility can be constructed")

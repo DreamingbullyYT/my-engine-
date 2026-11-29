@@ -33,6 +33,7 @@ func _run() -> void:
         _building("habitat-high", "habitat", -12.0, 4, catalog),
         _building("warehouse-1", "warehouse", -6.0, 0, catalog),
         _building("farm-1", "farm", 0.0, 0, catalog),
+        _building("park-1", "park", 12.0, 0, catalog),
     ]
     view.set_world(buildings, [], catalog, 0.25, [])
     view.building_selected.connect(func(id: String) -> void: _selected.append(id))
@@ -65,10 +66,10 @@ func _run() -> void:
     view.handle_tap_at(origin + Vector2(0.0, -6.0 * tile * zoom))
     _check(_selected == ["habitat-high"], "tapping the stacked tile selects the building on top")
     _selected.clear()
-    view.handle_tap_at(origin + Vector2(2.4 * tile * zoom, -2.0 * tile * zoom))
+    view.handle_tap_at(origin + Vector2(1.8 * tile * zoom, -2.0 * tile * zoom))
     _check(_selected == ["habitat-low"], "the hit box spans the full width of the square footprint")
     _selected.clear()
-    view.handle_tap_at(origin + Vector2(3.4 * tile * zoom, -2.0 * tile * zoom))
+    view.handle_tap_at(origin + Vector2(2.6 * tile * zoom, -2.0 * tile * zoom))
     _check(_selected.is_empty(), "taps outside the footprint select nothing")
     _selected.clear()
     view.handle_tap_at(origin + Vector2(0.0, -9.5 * tile * zoom))
@@ -82,9 +83,9 @@ func _run() -> void:
     view.focus_arc((World.tile_to_angle(20.0) - World.CITY_CENTER_ANGLE) * World.RADIUS)
     view.handle_tap_at(origin + Vector2(0.0, -0.5 * tile * zoom))
     _check(view.get_ghost_elevation() == 0 and view.is_ghost_valid(), "tapping open ground builds on the ground")
-    view.focus_arc(0.0)
+    view.focus_arc((World.tile_to_angle(12.0) - World.CITY_CENTER_ANGLE) * World.RADIUS)
     view.handle_tap_at(origin + Vector2(0.0, -3.5 * tile * zoom))
-    _check(not view.is_ghost_valid(), "a roof that cannot carry buildings does not give a valid spot")
+    _check(not view.is_ghost_valid(), "an open-air building does not give a valid stacking spot")
     view.focus_arc(centre_arc)
     view.handle_tap_at(origin + Vector2(0.0, -8.5 * tile * zoom))
     _confirmed.clear()

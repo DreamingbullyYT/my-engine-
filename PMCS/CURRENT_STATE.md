@@ -351,3 +351,9 @@ D-026 reset was followed by the first source reconstruction commit. This checkpo
 - Colony: `colony/placement.gd` gained the 2D rectangle/stacking API; `ColonySimulation.can_place_at/build_at/relocate_building` take an elevation; demolish/cancel/relocate refuse when other buildings rest on top; save schema 6.
 - Tests run locally with Godot 4.7.2 headless: `city_gate_smoke` (69), `presentation_smoke` (7), `stacking_smoke` (57), `city_view_smoke` (16). All four are in `android-city.yml`. Actions run 46264880594 on commit b37ccf503096c734b2dc1a989d0b4dca06d15606 passed all four (69 / 7 / 57 / 16 assertions) and exported the Android ARM64 debug APK (artifact `dream-engine-city-b37ccf503096c734b2dc1a989d0b4dca06d15606-android-arm64`, id 15311642089, 28,264,775 bytes, expires 2026-12-29). The APK has not been installed or run on a phone by anyone. Screenshots were taken under xvfb/llvmpipe, not on a phone.
 - Not done and still open for the City Completion Gate: logistics with capacity and transport time, underground buildings and services, simulation-side complete citizen routines, economic progression and scenarios, optimization/measurement, and physical-phone validation. The city is NOT complete; space stays postponed (D-024).
+
+
+## Uniform 4×4 building blocks — 2026-11-29 (local tests pass; CI pending)
+
+- Every catalogue building is now 4×4 tiles with a flat roof (D-028 update); all are stackable except park and access shaft. `building_art.gd` was rewritten as one consistent cutaway-block grammar (cobble base, material walls, flat roof trim, per-type scene).
+- The starting colony is five contiguous blocks (tiles -8…8). `city_gate_smoke` positions were moved to fit the 4-wide blocks; `stacking_smoke` and `city_view_smoke` were updated. Local: 69 / 7 / 59 / 16 assertions pass. No CI run yet for this change; not phone validated.

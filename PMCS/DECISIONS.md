@@ -334,6 +334,8 @@ Rațiune: păstrăm o interfață potrivită managementului orașului fără să
 Status: ACCEPTED — 2026-11-29 (instrucțiune explicită a utilizatorului).
 Fiecare clădire este un dreptunghi aliniat la grila de tile-uri pătrate (width_tiles × height_tiles, 1 tile = 12 unități de arc), iar hitbox-ul de atingere este exact acel dreptunghi. Texturile clădirilor se desenează din blocuri/tile-uri pătrate (cel mult 32×32 px per fișier, dacă vor fi imagini). Clădirile pot fi stivuite una peste alta, ca mecanică de gen (nu se copiază active, nume sau UI din The Final Earth 2 — D-014).
 
+Actualizare 2026-11-29 (instrucțiune explicită): TOATE clădirile au aceeași mărime și același hitbox, ca blocurile din Minecraft: 4×4 tile-uri (48×48 unități), acoperiș plat la înălțimea 48. Toate sunt stivuibile, cu excepția parcului și a puțului de acces. Salvările vechi se încarcă cu dimensiunile din catalog; un layout vechi care nu mai încape (suprapuneri) este refuzat.
+
 Reguli:
 - O clădire deasupra solului trebuie să stea integral pe acoperișuri plate ale unor clădiri cu `supports_stacking`, a căror față de sus este exact la baza ei (fără gol, fără sprijin parțial). Tipuri stivuibile acum: habitat, warehouse, clinic, medicine_lab.
 - Dreptunghiurile nu se suprapun; înălțimea maximă a stivei este `MAX_TOP_TILES` (16 tile-uri).

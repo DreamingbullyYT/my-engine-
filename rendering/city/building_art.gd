@@ -13,18 +13,11 @@ const TILE := 12.0
 ## Footprint height in whole 12-unit tiles; the simulation's buildings.json is the
 ## authority and the view passes `height_tiles` in the state. This is the fallback.
 const HEIGHT_TILES: Dictionary = {
-    "habitat": 4, "generator": 2, "farm": 3, "well": 4, "warehouse": 3, "path": 1,
-    "woodcutter": 2, "quarry": 3, "ore_mine": 4, "sawmill": 3, "smelter": 5,
-    "workshop": 3, "clinic": 3, "sanitation": 3, "security_post": 2, "school": 4,
-    "park": 2, "community_center": 3, "research_lab": 4, "market": 2,
-    "medicine_lab": 3, "civic_hall": 4, "access_shaft": 3
-}
-## Types drawn as open frames get a translucent square plate so the footprint reads.
-const OPEN_FRAME: Dictionary = {
-    "generator": Color(0.2, 0.28, 0.45), "farm": Color(0.5, 0.75, 0.6), "well": Color(0.35, 0.45, 0.6),
-    "woodcutter": Color(0.35, 0.28, 0.18), "quarry": Color(0.35, 0.34, 0.38), "ore_mine": Color(0.3, 0.28, 0.3),
-    "park": Color(0.3, 0.55, 0.3), "market": Color(0.5, 0.4, 0.3), "access_shaft": Color(0.3, 0.33, 0.4),
-    "path": Color(0.55, 0.5, 0.42), "sanitation": Color(0.4, 0.5, 0.48)
+    "habitat": 4, "generator": 4, "farm": 4, "well": 4, "warehouse": 4, "path": 4,
+    "woodcutter": 4, "quarry": 4, "ore_mine": 4, "sawmill": 4, "smelter": 4,
+    "workshop": 4, "clinic": 4, "sanitation": 4, "security_post": 4, "school": 4,
+    "park": 4, "community_center": 4, "research_lab": 4, "market": 4,
+    "medicine_lab": 4, "civic_hall": 4, "access_shaft": 4
 }
 
 const WALL := Color(0.76, 0.8, 0.86)
@@ -60,9 +53,6 @@ static func paint(p, building_type: String, state: Dictionary) -> void:
     var width := float(state.get("width", TILE * 3.0))
     state["height"] = height_of(building_type, int(state.get("height_tiles", -1)))
     var full_height := float(state["height"])
-    if OPEN_FRAME.has(building_type) and not state.has("construction"):
-        var plate: Color = OPEN_FRAME[building_type]
-        p.rect(0.0, 0.0, width, full_height, Color(plate.r, plate.g, plate.b, 0.34))
     if state.has("construction"):
         _paint_construction(p, building_type, state, width)
         _tile_grid(p, width, full_height)
@@ -250,452 +240,527 @@ static func _tex_roof(p, points: Array, color: Color, u: float, v: float, w: flo
 
 
 # ---------------------------------------------------------------- buildings
+# Every building is one 4x4-tile block (48 x 48 units) with a flat, solid roof at
+# v = 48 so any block can carry another one. Walls, a cobblestone base and a roof
+# trim form the shared shell; each type adds its own cutaway scene inside it.
+
+const ORE := Color(0.85, 0.55, 0.3)
+const BLOCK_TOP := 45.0
+
+
+static func _shell(p, kind: String, wall: Color, trim: Color, seed_value: int, width: float) -> void:
+    _slab(p, width, 3.0)
+    var inner := width - 2.0
+    match kind:
+        "bricks":
+            _tex_bricks(p, 1.0, 3.0, inner, BLOCK_TOP - 3.0, wall, wall.darkened(0.4), seed_value)
+        "planks":
+            _tex_planks(p, 1.0, 3.0, inner, BLOCK_TOP - 3.0, wall, seed_value)
+        "fine":
+            _tex_blocks(p, 1.0, 3.0, inner, BLOCK_TOP - 3.0, wall, seed_value, 3.0)
+        _:
+            _tex_blocks(p, 1.0, 3.0, inner, BLOCK_TOP - 3.0, wall, seed_value, 4.0)
+    p.rect(width - 7.0, 3.0, 6.0, BLOCK_TOP - 3.0, Color(0.0, 0.0, 0.0, 0.13))
+    p.rect(0.0, BLOCK_TOP - 1.0, width, 1.0, trim.darkened(0.35))
+    p.rect(0.0, BLOCK_TOP, width, 3.0, trim)
+    p.rect(0.0, BLOCK_TOP + 2.0, width, 1.0, trim.lightened(0.18))
+
+
+static func _octagon(cx: float, cy: float, r: float) -> Array:
+    var points: Array = []
+    for index in range(8):
+        var angle := float(index) * TAU / 8.0 + TAU / 16.0
+        points.append(Vector2(cx + cos(angle) * r, cy + sin(angle) * r))
+    return points
+
+
+static func _gear(p, cx: float, cy: float, r: float, angle: float, color: Color) -> void:
+    p.poly(_octagon(cx, cy, r), color)
+    for index in range(8):
+        var a := angle + float(index) * TAU / 8.0
+        p.rect(cx + cos(a) * (r + 0.6) - 1.5, cy + sin(a) * (r + 0.6) - 1.5, 3.0, 3.0, color.darkened(0.12))
+    p.rect(cx - 2.0, cy - 2.0, 4.0, 4.0, Color(0.12, 0.13, 0.17))
+
+
+static func _stripes(p, u: float, v: float, w: float, h: float, step: float) -> void:
+    var count := int(ceil(w / step))
+    for index in range(count):
+        var left := u + float(index) * step
+        p.rect(left, v, minf(step, u + w - left), h, Color(0.95, 0.75, 0.2) if index % 2 == 0 else Color(0.12, 0.12, 0.14))
+
 
 static func _habitat(p, state: Dictionary, width: float) -> void:
     var seed_value := int(state.get("seed", 0))
-    var h := 45.0
-    _slab(p, width, 3.0)
-    _tex_blocks(p, 1.0, 3.0, width - 2.0, h - 3.0, WALL, seed_value + 3)
-    p.rect(width - 8.0, 3.0, 7.0, h - 3.0, Color(0.0, 0.0, 0.0, 0.16))
-    p.rect(0.0, h, width, 3.0, TRIM)
-    p.rect(1.0, 24.0, width - 2.0, 1.0, WALL_SHADE)
-    p.rect(width * 0.7, h + 3.0, 1.0, 7.0, TRIM)
-    if int(float(state.get("time", 0.0)) * 1.2) % 2 == 0:
-        p.rect(width * 0.7 - 1.0, h + 10.0, 3.0, 2.0, ALERT)
-        p.light(width * 0.7 - 2.0, h + 9.0, 5.0, 4.0, Color(1.0, 0.3, 0.25, 0.7))
-    p.rect(7.0, h + 3.0, 1.0, 3.0, TRIM)
-    p.poly([Vector2(4.0, h + 6.0), Vector2(11.0, h + 6.0), Vector2(9.0, h + 9.0), Vector2(6.0, h + 9.0)], STEEL)
-    var door_u := floorf(width * 0.5) - 4.0
-    _door(p, door_u, 8.0, 14.0)
-    _window_row(p, 4.0, door_u - 3.0, 8.0, 6.0, 9.0, 4.0, seed_value, 0, state)
-    _window_row(p, door_u + 11.0, width - 5.0, 8.0, 6.0, 9.0, 4.0, seed_value, 1, state)
-    _window_row(p, 4.0, width - 5.0, 28.0, 6.0, 9.0, 5.0, seed_value, 2, state)
+    _shell(p, "stone", WALL, TRIM, seed_value + 3, width)
+    p.rect(1.0, 25.0, width - 2.0, 1.0, WALL_SHADE)
+    _door(p, 19.0, 10.0, 15.0)
+    _window_row(p, 4.0, 17.0, 8.0, 6.0, 10.0, 3.0, seed_value, 0, state)
+    _window_row(p, 31.0, width - 4.0, 8.0, 6.0, 10.0, 3.0, seed_value, 1, state)
+    _window_row(p, 4.0, width - 4.0, 29.0, 7.0, 11.0, 6.0, seed_value, 2, state)
 
 
 static func _solar(p, state: Dictionary, width: float) -> void:
     var working := _working(state)
-    _slab(p, width)
+    var time_value := float(state.get("time", 0.0))
+    _shell(p, "stone", Color(0.2, 0.25, 0.33), STEEL_DARK, 41, width)
     var panel: Color = Color(0.17, 0.32, 0.62) if working else Color(0.18, 0.24, 0.36)
     var panel_light: Color = Color(0.42, 0.65, 0.92) if working else Color(0.3, 0.38, 0.5)
-    var count := maxi(1, int(floor((width - 8.0) / 10.5)))
-    for index in range(count):
-        var left := 2.0 + float(index) * 10.5
-        p.rect(left + 4.0, 2.0, 2.0, 9.0, STEEL_DARK)
-        p.poly([Vector2(left, 10.0), Vector2(left + 10.0, 14.0), Vector2(left + 10.0, 24.0), Vector2(left, 20.0)], panel)
-        p.poly([Vector2(left + 0.5, 15.0), Vector2(left + 9.5, 18.6), Vector2(left + 9.5, 19.6), Vector2(left + 0.5, 16.0)], panel_light)
-        p.poly([Vector2(left + 4.8, 11.9), Vector2(left + 5.8, 12.3), Vector2(left + 5.8, 22.3), Vector2(left + 4.8, 21.9)], panel_light)
-    p.rect(width - 7.0, 2.0, 6.0, 9.0, STEEL)
-    p.rect(width - 6.0, 3.0, 4.0, 5.0, STEEL_DARK)
+    for row in range(2):
+        for col in range(2):
+            var u := 4.0 + float(col) * 22.0
+            var v := 6.0 + float(row) * 19.0
+            p.rect(u, v, 20.0, 17.0, STEEL)
+            p.rect(u + 1.0, v + 1.0, 18.0, 15.0, panel)
+            for line in range(1, 3):
+                p.rect(u + 1.0 + float(line) * 6.0, v + 1.0, 1.0, 15.0, STEEL_DARK)
+            p.rect(u + 1.0, v + 8.0, 18.0, 1.0, STEEL_DARK)
+            p.rect(u + 2.0, v + 12.0, 6.0, 2.0, panel_light)
+            if working:
+                var sheen := fposmod(time_value * 8.0 + float(row * 11 + col * 5), 22.0) - 2.0
+                p.rect(u + 1.0 + clampf(sheen, 0.0, 15.0), v + 1.0, 3.0, 15.0, Color(1.0, 1.0, 1.0, 0.16))
     var led: Color = GOOD if working else ALERT
-    p.rect(width - 5.0, 8.0, 2.0, 2.0, led)
-    p.light(width - 6.0, 7.0, 4.0, 4.0, Color(led.r, led.g, led.b, 0.7))
+    p.rect(width - 6.0, 38.0, 3.0, 3.0, led)
+    p.light(width - 7.0, 37.0, 5.0, 5.0, Color(led.r, led.g, led.b, 0.7))
 
 
 static func _greenhouse(p, state: Dictionary, width: float) -> void:
     var time_value := float(state.get("time", 0.0))
     var working := _working(state)
-    p.rect(0.0, 0.0, width, 4.0, SOIL)
-    p.rect(0.0, 4.0, 2.0, 16.0, FRAME)
-    p.rect(width - 2.0, 4.0, 2.0, 16.0, FRAME)
-    p.rect(2.0, 4.0, width - 4.0, 16.0, Color(0.74, 0.92, 0.96, 0.5))
-    p.poly([Vector2(0.0, 20.0), Vector2(width, 20.0), Vector2(width * 0.5, 33.0)], Color(0.76, 0.94, 0.98, 0.55))
-    p.poly([Vector2(3.0, 21.0), Vector2(width - 3.0, 21.0), Vector2(width * 0.5, 31.0)], Color(0.86, 0.98, 1.0, 0.3))
-    p.rect(0.0, 19.0, width, 2.0, FRAME)
-    p.rect(width * 0.5 - 1.0, 21.0, 2.0, 12.0, FRAME)
+    _slab(p, width, 3.0)
+    p.rect(1.0, 3.0, width - 2.0, BLOCK_TOP - 3.0, Color(0.74, 0.92, 0.96, 0.5))
+    p.rect(2.0, 3.0, width - 4.0, 5.0, SOIL)
+    p.rect(2.0, 24.0, width - 4.0, 2.0, WOOD)
+    p.rect(2.0, 26.0, width - 4.0, 4.0, SOIL)
+    for post in [0.0, 23.0, width - 2.0]:
+        p.rect(post, 3.0, 2.0, BLOCK_TOP - 3.0, FRAME)
+    p.rect(0.0, 34.0, width, 1.0, FRAME)
     var count := int(floor((width - 6.0) / 4.0))
-    for index in range(count):
-        var left := 3.0 + float(index) * 4.0
-        var sway := sin(time_value * 1.6 + float(index)) * 0.6
-        var stalk := 5.0 + float(int(_hash(index + 11) * 5.0)) + (2.0 if working else 0.0)
-        p.rect(left + 1.0, 4.0, 1.0, stalk, LEAF_DARK)
-        p.rect(left + sway, 4.0 + stalk - 1.0, 3.0, 3.0, LEAF)
-        if working and index % 3 == 0:
-            p.rect(left + 1.0, 4.0 + stalk - 3.0, 1.0, 1.0, ALERT)
-    p.light(4.0, 6.0, width - 8.0, 2.0, Color(1.0, 0.45, 0.85, 0.35))
+    for shelf in range(2):
+        var base_v := 8.0 if shelf == 0 else 30.0
+        for index in range(count):
+            var left := 3.0 + float(index) * 4.0
+            var sway := sin(time_value * 1.6 + float(index + shelf * 3)) * 0.6
+            var stalk := 4.0 + float(int(_hash(index + 11 + shelf * 7) * 5.0)) + (2.0 if working else 0.0)
+            p.rect(left + 1.0, base_v, 1.0, stalk, LEAF_DARK)
+            p.rect(left + sway, base_v + stalk - 1.0, 3.0, 3.0, LEAF)
+            if working and index % 3 == shelf:
+                p.rect(left + 1.0, base_v + stalk - 3.0, 1.0, 1.0, ALERT)
+    p.rect(3.0, 41.0, width - 6.0, 2.0, Color(0.95, 0.4, 0.8))
+    p.light(3.0, 38.0, width - 6.0, 5.0, Color(1.0, 0.45, 0.85, 0.35))
+    p.rect(0.0, BLOCK_TOP, width, 3.0, FRAME)
+    p.rect(0.0, BLOCK_TOP + 2.0, width, 1.0, FRAME.lightened(0.2))
 
 
 static func _pump(p, state: Dictionary, width: float) -> void:
     var time_value := float(state.get("time", 0.0))
     var working := _working(state)
-    var shift := (width - 24.0) * 0.5
-    _slab(p, width, 3.0)
-    p.rect(shift + 3.0, 3.0, 2.0, 18.0, STEEL_DARK)
-    p.rect(shift + 19.0, 3.0, 2.0, 18.0, STEEL_DARK)
-    p.rect(shift + 4.0, 11.0, 16.0, 1.0, STEEL_DARK)
-    p.rect(shift + 11.0, 3.0, 2.0, 18.0, Color(0.4, 0.5, 0.6))
-    p.rect(shift + 1.0, 21.0, 22.0, 13.0, STEEL)
-    p.rect(shift + 1.0, 25.0, 22.0, 2.0, STEEL_DARK)
-    p.rect(shift + 3.0, 23.0, 2.0, 9.0, Color(0.7, 0.8, 0.9))
-    p.rect(shift + 19.0, 21.0, 4.0, 13.0, STEEL_DARK)
-    p.rect(shift + 3.0, 34.0, 18.0, 2.0, STEEL_DARK)
-    p.rect(shift + 11.0, 36.0, 2.0, 3.0, STEEL_DARK)
-    p.rect(shift + 15.0, 14.0, 8.0, 2.0, STEEL_DARK)
-    p.rect(shift + 23.0, 0.0, width - shift - 23.0, 2.0, Color(0.38, 0.7, 0.95, 0.9))
+    _shell(p, "stone", STEEL, STEEL_DARK, 51, width)
+    p.rect(11.0, 7.0, 26.0, 33.0, STEEL_DARK)
+    p.rect(12.0, 8.0, 24.0, 31.0, Color(0.16, 0.22, 0.3))
+    var level := 0.62 + (0.12 * sin(time_value * 1.3) if working else 0.0)
+    var water_h := 29.0 * level
+    p.rect(13.0, 9.0, 22.0, water_h, Color(0.3, 0.6, 0.9, 0.92))
+    p.rect(13.0, 9.0 + water_h - 1.0, 22.0, 1.0, Color(0.7, 0.88, 1.0))
+    p.rect(14.0, 10.0, 2.0, maxf(2.0, water_h - 3.0), Color(0.8, 0.93, 1.0, 0.45))
+    for band in [16.0, 28.0]:
+        p.rect(11.0, band, 26.0, 1.0, STEEL)
+    p.rect(1.0, 11.0, 10.0, 3.0, STEEL_DARK)
+    p.rect(1.0, 11.0, 3.0, 12.0, STEEL_DARK)
+    p.rect(37.0, 11.0, 10.0, 3.0, STEEL_DARK)
+    p.rect(44.0, 5.0, 3.0, 9.0, STEEL_DARK)
     if working:
-        for index in range(3):
-            var phase := fmod(time_value * 1.4 + float(index) * 0.34, 1.0)
-            p.rect(shift + 22.0, 13.0 - phase * 10.0, 1.0, 2.0, Color(0.45, 0.78, 0.95, 1.0 - phase * 0.4))
-    else:
-        p.rect(shift + 3.0, 21.0, 18.0, 1.0, Color(0.3, 0.35, 0.45))
+        var flow := fposmod(time_value * 0.8, 1.0)
+        p.rect(1.0 + flow * 8.0, 12.0, 2.0, 1.0, Color(0.6, 0.85, 1.0))
+        p.rect(38.0 + flow * 8.0, 12.0, 2.0, 1.0, Color(0.6, 0.85, 1.0))
+    p.rect(4.0, 36.0, 7.0, 7.0, Color(0.92, 0.94, 0.96))
+    p.rect(7.0, 37.0, 1.0, 4.0, ALERT)
+    p.rect(3.0, 3.0, width - 6.0, 2.0, STEEL_DARK)
 
 
 static func _warehouse(p, state: Dictionary, width: float) -> void:
-    _slab(p, width, 3.0)
-    _tex_planks(p, 1.0, 3.0, width - 2.0, 30.0, Color(0.58, 0.5, 0.4), int(state.get("seed", 0)) + 11)
-    p.rect(0.0, 33.0, width, 3.0, Color(0.45, 0.47, 0.52))
-    p.rect(0.0, 35.0, width, 1.0, Color(0.6, 0.62, 0.67))
-    var door_w := minf(20.0, width - 16.0)
-    var door_u := (width - door_w) * 0.5
-    p.rect(door_u - 1.0, 3.0, door_w + 2.0, 20.0, FRAME)
-    p.rect(door_u, 3.0, door_w, 19.0, Color(0.3, 0.33, 0.4))
-    for index in range(6):
-        p.rect(door_u, 5.0 + float(index) * 3.0, door_w, 1.0, Color(0.38, 0.42, 0.5))
-    _crate(p, 3.0, 3.0, 7.0)
-    _crate(p, width - 12.0, 3.0, 8.0)
-    _crate(p, width - 10.0, 11.0, 5.0)
-    p.rect(door_u + door_w * 0.5 - 4.0, 27.0, 8.0, 3.0, Color(0.9, 0.78, 0.35))
-    p.light(door_u + door_w * 0.5 - 4.0, 27.0, 8.0, 3.0, Color(1.0, 0.85, 0.4, 0.7))
+    _shell(p, "planks", Color(0.62, 0.5, 0.34), WOOD_DARK, 61, width)
+    p.rect(11.0, 3.0, 26.0, 27.0, Color(0.22, 0.2, 0.19))
+    for slat in range(9):
+        p.rect(12.0, 4.0 + float(slat) * 3.0, 24.0, 1.0, Color(0.34, 0.31, 0.3))
+    _stripes(p, 10.0, 30.0, 28.0, 2.0, 3.0)
+    p.rect(17.0, 35.0, 14.0, 7.0, Color(0.88, 0.8, 0.5))
+    p.rect(18.0, 36.0, 12.0, 5.0, Color(0.3, 0.26, 0.2))
+    p.rect(22.0, 37.0, 4.0, 3.0, Color(0.88, 0.8, 0.5))
+    _crate(p, 2.0, 3.0, 8.0)
+    _crate(p, 3.0, 11.0, 7.0)
+    _crate(p, 38.0, 3.0, 8.0)
+    _crate(p, 39.0, 11.0, 7.0)
 
 
 static func _path(p, state: Dictionary, width: float) -> void:
-    p.rect(0.0, 0.0, width, 2.0, Color(0.62, 0.58, 0.5))
-    p.rect(0.0, 0.0, width, 1.0, Color(0.5, 0.46, 0.4))
-    p.rect(width * 0.5 - 0.5, 2.0, 1.0, 7.0, FRAME)
-    p.rect(width * 0.5 - 2.0, 9.0, 4.0, 3.0, Color(0.88, 0.84, 0.62))
-    p.light(width * 0.5 - 3.0, 8.0, 6.0, 5.0, Color(1.0, 0.85, 0.45, 0.75))
+    _shell(p, "stone", Color(0.62, 0.58, 0.5), CONCRETE_DARK, 71, width)
+    p.rect(11.0, 3.0, 26.0, 29.0, Color(0.55, 0.52, 0.46))
+    p.poly([Vector2(11.0, 32.0), Vector2(37.0, 32.0), Vector2(32.0, 38.0), Vector2(16.0, 38.0)], Color(0.55, 0.52, 0.46))
+    p.rect(14.0, 3.0, 20.0, 27.0, Color(0.12, 0.12, 0.15))
+    p.poly([Vector2(14.0, 30.0), Vector2(34.0, 30.0), Vector2(30.0, 35.0), Vector2(18.0, 35.0)], Color(0.12, 0.12, 0.15))
+    p.rect(22.0, 36.0, 4.0, 3.0, Color(0.8, 0.77, 0.7))
+    p.rect(14.0, 3.0, 20.0, 2.0, Color(0.5, 0.46, 0.4))
+    p.rect(23.5, 24.0, 1.0, 8.0, FRAME)
+    p.rect(22.0, 20.0, 4.0, 4.0, WARM_LIGHT)
+    p.light(20.0, 18.0, 8.0, 8.0, Color(1.0, 0.8, 0.4, 0.6))
 
 
 static func _woodcutter(p, state: Dictionary, width: float) -> void:
+    var time_value := float(state.get("time", 0.0))
     var working := _working(state)
-    _slab(p, width, 2.0)
-    _tex_planks(p, 3.0, 2.0, 20.0, 14.0, WOOD, int(state.get("seed", 0)) + 21, 2.0)
-    _tex_roof(p, [Vector2(1.0, 16.0), Vector2(25.0, 16.0), Vector2(18.0, 24.0), Vector2(8.0, 24.0)], ROOF_RED, 4.0, 17.0, 18.0, 2)
-    _door(p, 11.0, 5.0, 9.0, Color(0.3, 0.2, 0.13))
-    p.rect(5.0, 8.0, 4.0, 4.0, GLASS)
-    p.light(5.0, 8.0, 4.0, 4.0, WARM_LIGHT)
-    for index in range(3):
-        p.rect(width - 11.0, 2.0 + float(index) * 3.0, 9.0, 3.0, WOOD.lightened(0.1))
-        p.rect(width - 11.0, 2.0 + float(index) * 3.0, 1.0, 3.0, Color(0.85, 0.7, 0.5))
-    p.rect(width - 5.0, 11.0, 4.0, 3.0, WOOD)
+    _shell(p, "planks", Color(0.55, 0.38, 0.22), WOOD_DARK, 81, width)
+    for row in range(3):
+        for col in range(3 - row):
+            var u := 2.0 + float(col) * 6.0 + float(row) * 3.0
+            var v := 3.0 + float(row) * 5.0
+            p.rect(u, v, 6.0, 5.0, WOOD.lightened(0.1))
+            p.rect(u + 2.0, v + 1.0, 2.0, 3.0, WOOD.lightened(0.3))
+    _door(p, 33.0, 9.0, 15.0)
+    p.rect(22.0, 3.0, 9.0, 6.0, WOOD_DARK)
+    p.rect(21.0, 9.0, 11.0, 2.0, WOOD)
+    var swing := floorf(sin(time_value * 5.0) * 2.0) if working else 0.0
+    p.rect(24.0, 11.0, 6.0, 2.0, STEEL)
+    p.rect(26.0, 13.0 + swing, 2.0, 5.0, WOOD)
+    p.rect(8.0, 26.0, 9.0, 10.0, Color(0.1, 0.14, 0.2))
+    p.rect(9.0, 27.0, 7.0, 8.0, GLASS.lerp(GLASS_NIGHT, clampf(p.night * 1.2, 0.0, 1.0)))
+    p.rect(31.0, 26.0, 9.0, 10.0, Color(0.1, 0.14, 0.2))
+    p.rect(32.0, 27.0, 7.0, 8.0, GLASS.lerp(GLASS_NIGHT, clampf(p.night * 1.2, 0.0, 1.0)))
     if working:
-        var swing := floorf(sin(float(state.get("time", 0.0)) * 5.0) * 2.0)
-        p.rect(width - 20.0, 2.0, 5.0, 5.0, WOOD_DARK)
-        p.rect(width - 18.0 + swing, 7.0, 1.0, 7.0, WOOD)
-        p.rect(width - 20.0 + swing, 13.0, 4.0, 2.0, STEEL)
+        for index in range(3):
+            var phase := fposmod(time_value * 1.5 + float(index) * 0.33, 1.0)
+            p.rect(24.0 + float(index) * 2.0, 12.0 + phase * 6.0, 1.0, 1.0, Color(0.9, 0.78, 0.5, 1.0 - phase))
+    p.light(9.0, 27.0, 7.0, 8.0, WARM_LIGHT)
 
 
 static func _quarry(p, state: Dictionary, width: float) -> void:
     var time_value := float(state.get("time", 0.0))
     var working := _working(state)
-    p.rect(2.0, -7.0, width - 22.0, 7.0, Color(0.22, 0.2, 0.22))
-    p.rect(2.0, -7.0, width - 22.0, 1.0, Color(0.42, 0.4, 0.42))
-    p.rect(2.0, -7.0, 2.0, 8.0, Color(0.5, 0.48, 0.5))
-    p.rect(width - 22.0, -7.0, 2.0, 8.0, Color(0.5, 0.48, 0.5))
-    p.rect(0.0, 0.0, 4.0, 3.0, Color(0.52, 0.52, 0.56))
-    p.rect(width - 20.0, 0.0, 20.0, 6.0, Color(0.5, 0.5, 0.54))
-    p.rect(width - 16.0, 6.0, 12.0, 4.0, Color(0.6, 0.6, 0.64))
-    p.rect(width - 12.0, 10.0, 6.0, 3.0, Color(0.68, 0.68, 0.72))
-    var mast_u := 14.0
-    p.rect(mast_u, 0.0, 3.0, 34.0, Color(0.9, 0.7, 0.25))
-    p.rect(mast_u - 6.0, 32.0, 28.0, 3.0, Color(0.9, 0.7, 0.25))
-    p.rect(mast_u + 14.0 + sin(time_value * 1.2) * 2.0 * (1.0 if working else 0.0), 20.0, 1.0, 12.0, FRAME)
-    p.rect(mast_u + 11.0 + sin(time_value * 1.2) * 2.0 * (1.0 if working else 0.0), 17.0, 7.0, 4.0, Color(0.3, 0.32, 0.38))
-    p.rect(mast_u - 1.0, 0.0, 5.0, 2.0, FRAME)
+    _shell(p, "stone", Color(0.5, 0.5, 0.54), CONCRETE_DARK, 91, width)
+    var pit := Color(0.2, 0.2, 0.24)
+    p.rect(5.0, 3.0, 30.0, 6.0, pit)
+    p.rect(9.0, 9.0, 22.0, 6.0, pit)
+    p.rect(13.0, 15.0, 14.0, 6.0, pit)
+    for step in range(3):
+        p.rect(5.0 + float(step) * 4.0, 9.0 + float(step) * 6.0, 4.0, 1.0, Color(0.62, 0.62, 0.66))
+    for chunk in range(5):
+        p.rect(7.0 + _hash(chunk + 91) * 24.0, 3.0, 3.0, 2.0 + float(chunk % 2), Color(0.45, 0.45, 0.5))
+    p.rect(40.0, 3.0, 3.0, 38.0, STEEL_DARK)
+    p.rect(21.0, 40.0, 22.0, 3.0, STEEL_DARK)
+    var drop := 8.0 + (0.5 + 0.5 * sin(time_value * 0.9)) * 22.0 if working else 24.0
+    p.rect(24.0, drop, 1.0, 40.0 - drop, FRAME)
+    p.rect(22.0, drop - 3.0, 5.0, 3.0, STEEL)
+    p.rect(22.0, drop - 5.0, 5.0, 2.0, Color(0.45, 0.45, 0.5))
 
 
 static func _mine(p, state: Dictionary, width: float) -> void:
     var time_value := float(state.get("time", 0.0))
     var working := _working(state)
-    var shift := (width - 36.0) * 0.5
-    p.rect(0.0, 0.0, width, 3.0, Color(0.3, 0.28, 0.3))
-    p.rect(shift, 3.0, 6.0, 3.0, Color(0.38, 0.35, 0.36))
-    p.rect(shift + 12.0, 3.0, 12.0, 13.0, Color(0.08, 0.07, 0.09))
-    p.rect(shift + 11.0, 3.0, 2.0, 15.0, WOOD)
-    p.rect(shift + 23.0, 3.0, 2.0, 15.0, WOOD)
-    p.rect(shift + 10.0, 16.0, 16.0, 3.0, WOOD_DARK)
-    p.poly([Vector2(shift + 8.0, 3.0), Vector2(shift + 11.0, 3.0), Vector2(shift + 18.0, 36.0), Vector2(shift + 15.0, 36.0)], WOOD)
-    p.poly([Vector2(shift + 28.0, 3.0), Vector2(shift + 25.0, 3.0), Vector2(shift + 19.0, 36.0), Vector2(shift + 21.0, 36.0)], WOOD)
-    p.rect(shift + 14.0, 24.0, 8.0, 2.0, WOOD_DARK)
-    var wheel_center := Vector2(shift + 18.0, 36.0)
-    var rotation := time_value * 3.2 if working else 0.0
-    for index in range(4):
-        var spoke := rotation + float(index) * PI * 0.5
-        p.line(wheel_center, wheel_center + Vector2(cos(spoke), sin(spoke)) * 5.0, 1.3, STEEL)
-    p.rect(shift + 16.5, 34.5, 3.0, 3.0, STEEL_DARK)
-    p.rect(shift + 17.5, 3.0, 1.0, 31.0, Color(0.15, 0.15, 0.18))
-    p.rect(shift + 27.0, 3.0, 8.0, 5.0, Color(0.42, 0.33, 0.26))
-    p.rect(shift + 28.0, 8.0, 6.0, 2.0, Color(0.58, 0.6, 0.66))
-    p.rect(shift + 28.0, 2.0, 2.0, 2.0, Color(0.1, 0.1, 0.12))
-    p.rect(shift + 32.0, 2.0, 2.0, 2.0, Color(0.1, 0.1, 0.12))
-    if width > 40.0:
-        p.rect(width - 8.0, 3.0, 7.0, 4.0, Color(0.58, 0.66, 0.8))
-        p.rect(width - 6.0, 7.0, 4.0, 2.0, Color(0.8, 0.52, 0.3))
-    if working:
-        for index in range(3):
-            var phase := fmod(time_value * 0.7 + float(index) * 0.33, 1.0)
-            var size_value := 3.0 + phase * 2.0
-            p.rect(shift + 18.0 + float(index) * 3.0, 14.0 + phase * 16.0, size_value, size_value, Color(0.72, 0.68, 0.62, 0.5 * (1.0 - phase)))
-        p.light(shift + 12.0, 3.0, 12.0, 4.0, Color(1.0, 0.7, 0.3, 0.45))
+    _shell(p, "stone", Color(0.32, 0.3, 0.34), CONCRETE_DARK, 101, width)
+    for fleck in range(14):
+        p.rect(2.0 + _hash(fleck + 101) * 42.0, 6.0 + _hash(fleck + 201) * 36.0, 2.0, 2.0, ORE if fleck % 3 != 0 else Color(0.7, 0.78, 0.86))
+    p.rect(16.0, 3.0, 16.0, 26.0, Color(0.06, 0.05, 0.07))
+    p.rect(14.0, 3.0, 3.0, 29.0, WOOD)
+    p.rect(31.0, 3.0, 3.0, 29.0, WOOD)
+    p.rect(13.0, 29.0, 22.0, 4.0, WOOD_DARK)
+    p.rect(17.0, 3.0, 14.0, 1.0, STEEL)
+    var cart := 17.0 + (fposmod(time_value * 0.25, 1.0) * 10.0 if working else 0.0)
+    p.rect(cart, 4.0, 9.0, 6.0, STEEL_DARK)
+    p.rect(cart + 1.0, 10.0, 7.0, 3.0, ORE)
+    p.rect(cart + 1.0, 3.0, 2.0, 2.0, Color(0.1, 0.1, 0.12))
+    p.rect(cart + 6.0, 3.0, 2.0, 2.0, Color(0.1, 0.1, 0.12))
+    p.rect(36.0, 26.0, 3.0, 4.0, WARM_LIGHT)
+    p.light(34.0, 24.0, 7.0, 8.0, Color(1.0, 0.8, 0.4, 0.55))
 
 
 static func _sawmill(p, state: Dictionary, width: float) -> void:
     var time_value := float(state.get("time", 0.0))
     var working := _working(state)
-    _slab(p, width, 2.0)
-    _tex_planks(p, 2.0, 2.0, width - 14.0, 20.0, WOOD.lightened(0.05), int(state.get("seed", 0)) + 31)
-    p.poly([Vector2(0.0, 22.0), Vector2(width - 10.0, 22.0), Vector2(width - 14.0, 29.0), Vector2(4.0, 29.0)], Color(0.4, 0.43, 0.5))
-    p.rect(8.0, 2.0, 14.0, 12.0, Color(0.14, 0.12, 0.12))
-    var blade := Vector2(15.0, 8.0)
-    var spin := time_value * 9.0 if working else 0.0
-    for index in range(6):
-        var angle := spin + float(index) * PI / 3.0
-        p.line(blade - Vector2(cos(angle), sin(angle)) * 5.5, blade + Vector2(cos(angle), sin(angle)) * 5.5, 1.2, STEEL)
-    for index in range(4):
-        p.rect(width - 11.0, 2.0 + float(index) * 2.5, 10.0, 2.0, Color(0.82, 0.66, 0.44))
-    _chimney(p, width - 24.0, 29.0, 6.0, state, Color(0.5, 0.45, 0.4))
-    p.rect(26.0, 12.0, 5.0, 5.0, GLASS)
-    p.light(26.0, 12.0, 5.0, 5.0, WARM_LIGHT)
+    _shell(p, "planks", Color(0.7, 0.55, 0.35), WOOD_DARK, 111, width)
+    p.rect(1.0, 8.0, width - 2.0, 3.0, WOOD_DARK)
+    p.rect(3.0, 11.0, 42.0, 5.0, WOOD)
+    p.rect(3.0, 11.0, 4.0, 5.0, WOOD.lightened(0.3))
+    p.rect(21.0, 17.0, 6.0, 7.0, STEEL_DARK)
+    var spin := time_value * (4.0 if working else 0.0)
+    p.poly(_octagon(24.0, 29.0, 9.0), STEEL)
+    p.poly(_octagon(24.0, 29.0, 6.0), STEEL_DARK)
+    for tooth in range(10):
+        var a := spin + float(tooth) * TAU / 10.0
+        p.rect(24.0 + cos(a) * 10.0 - 1.0, 29.0 + sin(a) * 10.0 - 1.0, 2.0, 2.0, STEEL.lightened(0.2))
+    p.rect(23.0, 28.0, 2.0, 2.0, Color(0.12, 0.13, 0.17))
+    if working:
+        for index in range(4):
+            var phase := fposmod(time_value * 1.6 + float(index) * 0.25, 1.0)
+            p.rect(14.0 + float(index) * 6.0, 16.0 + phase * 2.0, 2.0, 1.0, Color(0.95, 0.85, 0.6, 1.0 - phase))
+    p.rect(5.0, 30.0, 9.0, 10.0, Color(0.1, 0.14, 0.2))
+    p.rect(6.0, 31.0, 7.0, 8.0, GLASS.lerp(GLASS_NIGHT, clampf(p.night * 1.2, 0.0, 1.0)))
+    p.rect(35.0, 30.0, 9.0, 10.0, Color(0.1, 0.14, 0.2))
+    p.rect(36.0, 31.0, 7.0, 8.0, GLASS.lerp(GLASS_NIGHT, clampf(p.night * 1.2, 0.0, 1.0)))
 
 
 static func _smelter(p, state: Dictionary, width: float) -> void:
     var time_value := float(state.get("time", 0.0))
     var working := _working(state)
-    _slab(p, width, 3.0)
-    _tex_bricks(p, 2.0, 3.0, width - 4.0, 26.0, BRICK, BRICK_DARK, int(state.get("seed", 0)) + 41)
-    p.rect(0.0, 29.0, width, 3.0, CONCRETE_DARK)
-    var mouth := width * 0.5 - 6.0
-    p.rect(mouth - 1.0, 3.0, 14.0, 14.0, FRAME)
-    p.rect(mouth, 3.0, 12.0, 12.0, Color(0.08, 0.05, 0.05))
+    _shell(p, "bricks", BRICK, BRICK_DARK, 121, width)
+    p.rect(14.0, 3.0, 20.0, 20.0, Color(0.1, 0.07, 0.07))
+    p.poly([Vector2(14.0, 23.0), Vector2(34.0, 23.0), Vector2(30.0, 28.0), Vector2(18.0, 28.0)], Color(0.1, 0.07, 0.07))
+    var flicker := 0.85 + 0.15 * sin(time_value * 9.0) if working else 0.3
+    p.rect(17.0, 3.0, 14.0, 14.0, Color(1.0 * flicker, 0.5 * flicker, 0.12))
+    p.rect(20.0, 6.0, 8.0, 8.0, Color(1.0, 0.8 * flicker, 0.3))
+    p.light(14.0, 3.0, 20.0, 22.0, Color(1.0, 0.5, 0.15, 0.55 * flicker))
+    p.rect(37.0, 3.0, 4.0, 42.0, STEEL_DARK)
+    p.rect(37.0, 3.0, 1.0, 42.0, STEEL)
+    p.rect(5.0, 31.0, 7.0, 7.0, Color(0.14, 0.1, 0.1))
+    p.rect(6.0, 32.0, 5.0, 5.0, Color(1.0, 0.55, 0.2) if working else Color(0.3, 0.2, 0.16))
     if working:
-        var flicker := 0.7 + 0.3 * sin(time_value * 9.0)
-        p.rect(mouth + 1.0, 3.0, 10.0, 7.0, Color(1.0, 0.45, 0.1, flicker))
-        p.rect(mouth + 3.0, 3.0, 6.0, 4.0, Color(1.0, 0.85, 0.35, flicker))
-        p.light(mouth - 3.0, 3.0, 18.0, 12.0, Color(1.0, 0.5, 0.15, 0.4 * flicker))
-    p.rect(4.0, 3.0, 8.0, 10.0, STEEL_DARK)
-    p.rect(5.0, 4.0, 6.0, 4.0, Color(0.35, 0.4, 0.46))
-    _chimney(p, width - 14.0, 32.0, 18.0, state, BRICK_DARK)
-    _chimney(p, 8.0, 32.0, 8.0, state, BRICK_DARK)
+        for index in range(3):
+            var phase := fposmod(time_value * 0.5 + float(index) * 0.34, 1.0)
+            var puff := 4.0 + phase * 6.0
+            p.rect(38.5 - puff * 0.5 + sin(time_value + float(index) * 2.0) * 2.0, 48.0 + phase * 24.0, puff, puff, Color(SMOKE.r, SMOKE.g, SMOKE.b, 0.65 * (1.0 - phase)))
 
 
 static func _workshop(p, state: Dictionary, width: float) -> void:
     var time_value := float(state.get("time", 0.0))
     var working := _working(state)
-    var seed_value := int(state.get("seed", 0))
-    _slab(p, width, 3.0)
-    _tex_blocks(p, 1.0, 3.0, width - 2.0, 24.0, Color(0.6, 0.62, 0.68), seed_value + 51)
-    p.rect(1.0, 3.0, width - 2.0, 2.0, WALL_SHADE)
-    var teeth := maxi(2, int(width / 14.0))
-    var tooth_w := (width - 2.0) / float(teeth)
-    for index in range(teeth):
-        var left := 1.0 + float(index) * tooth_w
-        p.poly([Vector2(left, 27.0), Vector2(left + tooth_w, 27.0), Vector2(left + tooth_w, 35.0)], Color(0.44, 0.47, 0.55))
-        p.rect(left + tooth_w - 2.0, 27.0, 2.0, 7.0, GLASS.darkened(0.2))
-    _window_row(p, 4.0, width - 18.0, 14.0, 6.0, 7.0, 4.0, seed_value, 0, state)
-    _door(p, width - 15.0, 10.0, 15.0, Color(0.34, 0.37, 0.46))
-    var gear := Vector2(width * 0.5, 22.0)
-    var spin := time_value * 1.5 if working else 0.0
-    p.rect(gear.x - 3.0, gear.y - 3.0, 6.0, 6.0, STEEL)
-    for index in range(4):
-        var angle := spin + float(index) * PI * 0.5
-        p.line(gear, gear + Vector2(cos(angle), sin(angle)) * 5.0, 2.0, STEEL)
-    p.rect(gear.x - 1.0, gear.y - 1.0, 2.0, 2.0, FRAME)
+    _shell(p, "stone", Color(0.58, 0.6, 0.64), TRIM, 131, width)
+    p.rect(3.0, 3.0, 24.0, 9.0, WOOD)
+    p.rect(2.0, 12.0, 26.0, 2.0, WOOD_DARK)
+    p.rect(6.0, 14.0, 7.0, 3.0, STEEL)
+    p.rect(8.0, 17.0, 2.0, 4.0, WOOD)
+    p.rect(17.0, 14.0, 8.0, 2.0, STEEL_DARK)
+    _gear(p, 34.0, 28.0, 8.0, time_value * (1.5 if working else 0.0), STEEL)
+    _gear(p, 20.0, 34.0, 5.0, -time_value * (2.2 if working else 0.0), STEEL_DARK)
+    p.rect(33.0, 3.0, 11.0, 5.0, STEEL_DARK)
+    p.rect(31.0, 8.0, 15.0, 3.0, STEEL)
+    p.rect(44.0, 9.0, 3.0, 2.0, STEEL)
+    p.rect(5.0, 30.0, 9.0, 10.0, Color(0.1, 0.14, 0.2))
+    p.rect(6.0, 31.0, 7.0, 8.0, GLASS.lerp(GLASS_NIGHT, clampf(p.night * 1.2, 0.0, 1.0)))
+    if working and int(time_value * 4.0) % 3 == 0:
+        p.rect(37.0, 11.0, 2.0, 2.0, Color(1.0, 0.9, 0.5))
+        p.light(35.0, 9.0, 6.0, 6.0, Color(1.0, 0.8, 0.4, 0.6))
 
 
 static func _clinic(p, state: Dictionary, width: float) -> void:
     var seed_value := int(state.get("seed", 0))
-    _slab(p, width, 3.0)
-    _tex_blocks(p, 1.0, 3.0, width - 2.0, 30.0, Color(0.9, 0.93, 0.95), seed_value + 61, 3.0)
-    p.rect(width - 7.0, 3.0, 6.0, 30.0, Color(0.0, 0.0, 0.0, 0.12))
-    p.rect(0.0, 33.0, width, 3.0, Color(0.55, 0.78, 0.74))
-    p.rect(width * 0.5 - 6.0, 20.0, 12.0, 12.0, Color(1.0, 1.0, 1.0))
-    p.rect(width * 0.5 - 1.5, 21.0, 3.0, 10.0, ALERT)
-    p.rect(width * 0.5 - 5.0, 24.5, 10.0, 3.0, ALERT)
-    p.light(width * 0.5 - 6.0, 20.0, 12.0, 12.0, Color(1.0, 0.5, 0.5, 0.35))
-    _door(p, width * 0.5 - 4.0, 8.0, 12.0, Color(0.5, 0.78, 0.74))
-    _window(p, 4.0, 8.0, 5.0, 8.0, _hash(seed_value + 1), state)
-    _window(p, width - 10.0, 8.0, 5.0, 8.0, _hash(seed_value + 2), state)
+    _shell(p, "fine", Color(0.92, 0.94, 0.96), Color(0.75, 0.25, 0.25), 141, width)
+    p.rect(22.0, 25.0, 4.0, 14.0, Color(1.0, 1.0, 1.0))
+    p.rect(18.0, 30.0, 12.0, 4.0, Color(1.0, 1.0, 1.0))
+    p.rect(23.0, 26.0, 2.0, 12.0, ALERT)
+    p.rect(19.0, 31.0, 10.0, 2.0, ALERT)
+    p.light(18.0, 25.0, 12.0, 14.0, Color(1.0, 0.3, 0.3, 0.3))
+    _door(p, 19.0, 10.0, 15.0, Color(0.55, 0.75, 0.85))
+    _window_row(p, 4.0, 17.0, 9.0, 6.0, 10.0, 3.0, seed_value, 0, state)
+    _window_row(p, 31.0, width - 4.0, 9.0, 6.0, 10.0, 3.0, seed_value, 1, state)
 
 
 static func _sanitation(p, state: Dictionary, width: float) -> void:
+    var time_value := float(state.get("time", 0.0))
     var working := _working(state)
-    _slab(p, width, 3.0)
-    for index in range(2):
-        var left := 3.0 + float(index) * 22.0
-        p.rect(left, 3.0, 18.0, 20.0, Color(0.55, 0.62, 0.6))
-        p.rect(left + 12.0, 3.0, 6.0, 20.0, Color(0.42, 0.49, 0.5))
-        p.poly([Vector2(left, 23.0), Vector2(left + 18.0, 23.0), Vector2(left + 14.0, 28.0), Vector2(left + 4.0, 28.0)], Color(0.6, 0.67, 0.66))
-        p.rect(left + 2.0, 12.0, 14.0, 1.0, Color(0.38, 0.45, 0.46))
-    p.rect(21.0, 6.0, 4.0, 3.0, STEEL_DARK)
-    p.rect(21.0, 4.0, 4.0, 1.0, Color(0.35, 0.8, 0.5) if working else ALERT)
-    _chimney(p, width - 8.0, 3.0, 24.0, state, Color(0.5, 0.52, 0.55))
+    _shell(p, "fine", Color(0.45, 0.62, 0.6), Color(0.28, 0.42, 0.42), 151, width)
+    for tank in range(2):
+        var u := 3.0 + float(tank) * 28.0
+        p.rect(u, 6.0, 15.0, 26.0, Color(0.3, 0.42, 0.48))
+        p.rect(u + 1.0, 7.0, 13.0, 24.0, Color(0.16, 0.26, 0.28))
+        var fill := 15.0 + (3.0 * sin(time_value * 1.2 + float(tank)) if working else 0.0)
+        p.rect(u + 1.0, 7.0, 13.0, fill, Color(0.35, 0.7, 0.5, 0.9))
+        p.rect(u, 18.0, 15.0, 1.0, STEEL)
+        p.rect(u, 27.0, 15.0, 1.0, STEEL)
+        if working:
+            var phase := fposmod(time_value * 0.9 + float(tank) * 0.4, 1.0)
+            p.rect(u + 4.0 + float(tank) * 3.0, 8.0 + phase * 12.0, 2.0, 2.0, Color(0.8, 1.0, 0.85, 1.0 - phase))
+    p.rect(18.0, 20.0, 12.0, 3.0, STEEL_DARK)
+    p.rect(21.0, 35.0, 6.0, 6.0, Color(0.4, 0.85, 0.5))
+    p.rect(22.0, 36.0, 4.0, 1.0, Color(0.15, 0.3, 0.2))
+    p.rect(22.0, 39.0, 4.0, 1.0, Color(0.15, 0.3, 0.2))
+    p.rect(21.0, 3.0, 6.0, 9.0, Color(0.15, 0.2, 0.22))
 
 
 static func _security(p, state: Dictionary, width: float) -> void:
     var time_value := float(state.get("time", 0.0))
-    _slab(p, width, 2.0)
-    _tex_blocks(p, 1.0, 2.0, width - 2.0, 18.0, Color(0.38, 0.46, 0.64), int(state.get("seed", 0)) + 71)
-    p.rect(width - 6.0, 2.0, 5.0, 18.0, Color(0.0, 0.0, 0.0, 0.16))
-    p.rect(0.0, 20.0, width, 3.0, Color(0.22, 0.27, 0.4))
-    p.rect(width * 0.5 - 3.0, 2.0, 6.0, 11.0, Color(0.16, 0.2, 0.3))
-    _window(p, 3.0, 12.0, 6.0, 5.0, 0.2, {})
-    p.rect(width * 0.5 - 1.0, 23.0, 2.0, 5.0, TRIM)
-    var red := int(time_value * 2.0) % 2 == 0
-    var beacon: Color = Color(1.0, 0.25, 0.22) if red else Color(0.3, 0.5, 1.0)
-    p.rect(width * 0.5 - 3.0, 28.0, 6.0, 3.0, beacon)
-    p.light(width * 0.5 - 5.0, 27.0, 10.0, 5.0, Color(beacon.r, beacon.g, beacon.b, 0.6))
+    _shell(p, "stone", Color(0.28, 0.34, 0.5), Color(0.18, 0.22, 0.34), 161, width)
+    p.poly([Vector2(17.0, 42.0), Vector2(31.0, 42.0), Vector2(31.0, 33.0), Vector2(24.0, 27.0), Vector2(17.0, 33.0)], Color(0.9, 0.75, 0.25))
+    p.poly([Vector2(19.0, 40.0), Vector2(29.0, 40.0), Vector2(29.0, 34.0), Vector2(24.0, 29.0), Vector2(19.0, 34.0)], Color(0.15, 0.2, 0.38))
+    p.rect(23.0, 33.0, 2.0, 5.0, Color(0.9, 0.75, 0.25))
+    p.rect(21.0, 35.0, 6.0, 2.0, Color(0.9, 0.75, 0.25))
+    _door(p, 19.0, 10.0, 15.0, Color(0.3, 0.34, 0.42))
+    p.rect(3.0, 3.0, 3.0, 12.0, STEEL_DARK)
+    _stripes(p, 3.0, 14.0, 13.0, 2.0, 3.0)
+    p.rect(35.0, 10.0, 10.0, 10.0, Color(0.1, 0.14, 0.2))
+    p.rect(36.0, 11.0, 8.0, 8.0, GLASS.lerp(GLASS_NIGHT, clampf(p.night * 1.2, 0.0, 1.0)))
+    p.light(36.0, 11.0, 8.0, 8.0, WARM_LIGHT)
+    if int(time_value * 1.5) % 2 == 0:
+        p.rect(23.0, 43.0, 2.0, 2.0, Color(0.3, 0.55, 1.0))
+        p.light(21.0, 41.0, 6.0, 6.0, Color(0.3, 0.55, 1.0, 0.6))
 
 
 static func _school(p, state: Dictionary, width: float) -> void:
-    var seed_value := int(state.get("seed", 0))
-    _slab(p, width, 3.0)
-    _tex_bricks(p, 1.0, 3.0, width - 2.0, 26.0, BRICK, BRICK_DARK, seed_value + 81)
-    p.rect(width - 8.0, 3.0, 7.0, 26.0, Color(0.0, 0.0, 0.0, 0.14))
-    p.rect(0.0, 29.0, width, 3.0, Color(0.34, 0.2, 0.2))
-    var tower := width * 0.5 - 6.0
-    p.rect(tower, 29.0, 12.0, 12.0, Color(0.74, 0.4, 0.32))
-    p.poly([Vector2(tower - 1.0, 41.0), Vector2(tower + 13.0, 41.0), Vector2(tower + 6.0, 48.0)], ROOF_RED)
-    p.rect(tower + 3.0, 32.0, 6.0, 6.0, Color(0.95, 0.92, 0.8))
-    var minute := float(state.get("time", 0.0)) * 0.8
-    p.line(Vector2(tower + 6.0, 35.0), Vector2(tower + 6.0 + cos(minute) * 2.5, 35.0 + sin(minute) * 2.5), 0.9, FRAME)
-    _door(p, width * 0.5 - 4.0, 8.0, 13.0, Color(0.35, 0.28, 0.4))
-    _window_row(p, 4.0, width * 0.5 - 8.0, 14.0, 6.0, 9.0, 4.0, seed_value, 0, state)
-    _window_row(p, width * 0.5 + 8.0, width - 5.0, 14.0, 6.0, 9.0, 4.0, seed_value, 1, state)
-    _flag(p, 4.0, 32.0, Color(0.3, 0.6, 0.9), float(state.get("time", 0.0)))
+    var time_value := float(state.get("time", 0.0))
+    _shell(p, "bricks", Color(0.72, 0.4, 0.3), BRICK_DARK, 171, width)
+    p.rect(3.0, 14.0, 14.0, 14.0, FRAME)
+    p.rect(4.0, 15.0, 12.0, 12.0, Color(0.15, 0.35, 0.28))
+    p.rect(6.0, 24.0, 6.0, 1.0, Color(0.95, 0.95, 0.9))
+    p.rect(6.0, 20.0, 8.0, 1.0, Color(0.95, 0.95, 0.9))
+    p.rect(31.0, 14.0, 14.0, 14.0, FRAME)
+    p.rect(32.0, 15.0, 12.0, 12.0, GLASS.lerp(GLASS_NIGHT, clampf(p.night * 1.2, 0.0, 1.0)))
+    p.rect(37.0, 15.0, 1.0, 12.0, FRAME)
+    p.light(32.0, 15.0, 12.0, 12.0, WARM_LIGHT)
+    _door(p, 19.0, 10.0, 15.0)
+    p.rect(21.0, 33.0, 6.0, 9.0, FRAME)
+    p.rect(22.0, 34.0, 4.0, 7.0, Color(0.9, 0.7, 0.25))
+    p.rect(23.0, 33.0, 2.0, 2.0, Color(0.9, 0.7, 0.25))
+    _flag(p, 40.0, 32.0, Color(0.3, 0.6, 0.9), time_value)
 
 
 static func _park(p, state: Dictionary, width: float) -> void:
     var time_value := float(state.get("time", 0.0))
-    p.rect(0.0, 0.0, width, 2.0, Color(0.34, 0.62, 0.3))
-    p.rect(0.0, 2.0, width, 1.0, Color(0.46, 0.74, 0.36))
-    _tree(p, 3.0, 2.0, 1.4)
-    _tree(p, width - 14.0, 2.0, 1.2)
-    p.rect(width * 0.5 - 7.0, 0.0, 14.0, 2.0, Color(0.32, 0.6, 0.86))
-    p.rect(width * 0.5 - 5.0, 1.0, 6.0, 1.0, Color(0.6, 0.82, 0.96))
-    var bench := width * 0.5 - 12.0
-    p.rect(bench, 3.0, 8.0, 1.0, WOOD_DARK)
-    p.rect(bench, 5.0, 8.0, 2.0, WOOD)
-    p.rect(bench + 1.0, 2.0, 1.0, 3.0, FRAME)
-    p.rect(bench + 6.0, 2.0, 1.0, 3.0, FRAME)
-    p.rect(width * 0.5 + 9.0, 2.0, 1.0, 12.0, FRAME)
-    p.rect(width * 0.5 + 8.0, 14.0, 3.0, 3.0, Color(0.9, 0.86, 0.6))
-    p.light(width * 0.5 + 6.0, 13.0, 7.0, 6.0, Color(1.0, 0.86, 0.5, 0.7))
-    var fly := floorf(sin(time_value * 2.0) * 2.0)
-    p.rect(width * 0.5 + fly, 16.0, 1.0, 1.0, Color(1.0, 0.9, 0.4))
+    p.rect(0.0, 0.0, width, 48.0, Color(0.3, 0.55, 0.3, 0.3))
+    p.rect(0.0, 0.0, width, 5.0, Color(0.28, 0.58, 0.28))
+    p.rect(0.0, 4.0, width, 1.0, Color(0.4, 0.72, 0.38))
+    for post in range(9):
+        p.rect(1.0 + float(post) * 6.0, 5.0, 2.0, 12.0, WOOD)
+    p.rect(0.0, 14.0, width, 2.0, WOOD_DARK)
+    p.rect(0.0, 9.0, width, 2.0, WOOD_DARK)
+    _tree(p, 5.0, 5.0, 2.0)
+    _tree(p, 34.0, 5.0, 1.8)
+    p.rect(17.0, 5.0, 2.0, 4.0, WOOD_DARK)
+    p.rect(27.0, 5.0, 2.0, 4.0, WOOD_DARK)
+    p.rect(16.0, 9.0, 14.0, 2.0, WOOD)
+    p.rect(16.0, 12.0, 14.0, 2.0, WOOD)
+    p.rect(20.0, 2.0, 12.0, 3.0, Color(0.3, 0.6, 0.9, 0.9))
+    for flower in range(7):
+        var color := ALERT if flower % 2 == 0 else Color(1.0, 0.85, 0.3)
+        p.rect(3.0 + _hash(flower + 5) * 40.0, 1.0 + float(flower % 2), 2.0, 2.0, color)
+    var fly := fposmod(time_value * 0.2, 1.0)
+    p.rect(4.0 + fly * 40.0, 26.0 + sin(time_value * 3.0) * 4.0, 2.0, 2.0, Color(1.0, 0.8, 0.9))
 
 
 static func _community(p, state: Dictionary, width: float) -> void:
     var seed_value := int(state.get("seed", 0))
-    _slab(p, width, 3.0)
-    _tex_planks(p, 1.0, 3.0, width - 2.0, 22.0, Color(0.85, 0.74, 0.55), seed_value + 91)
-    p.rect(width - 8.0, 3.0, 7.0, 22.0, Color(0.0, 0.0, 0.0, 0.12))
-    p.poly([Vector2(0.0, 25.0), Vector2(width, 25.0), Vector2(width * 0.5, 36.0)], ROOF_RED)
-    p.poly([Vector2(4.0, 25.0), Vector2(width - 4.0, 25.0), Vector2(width * 0.5, 33.0)], Color(0.72, 0.32, 0.26))
-    _door(p, width * 0.5 - 6.0, 12.0, 14.0, Color(0.5, 0.34, 0.22))
-    _window_row(p, 4.0, width * 0.5 - 9.0, 12.0, 5.0, 8.0, 3.0, seed_value, 0, state)
-    _window_row(p, width * 0.5 + 9.0, width - 5.0, 12.0, 5.0, 8.0, 3.0, seed_value, 1, state)
-    var colors: Array = [Color(1.0, 0.5, 0.4), Color(1.0, 0.85, 0.4), Color(0.5, 0.85, 0.5), Color(0.5, 0.7, 1.0)]
-    for index in range(int(width / 6.0)):
-        var bulb: Color = colors[index % colors.size()]
-        p.rect(3.0 + float(index) * 6.0, 22.0 - float(index % 2), 2.0, 2.0, bulb)
-        p.light(2.0 + float(index) * 6.0, 21.0 - float(index % 2), 4.0, 4.0, Color(bulb.r, bulb.g, bulb.b, 0.7))
+    _shell(p, "bricks", Color(0.78, 0.58, 0.36), Color(0.5, 0.32, 0.2), 181, width)
+    p.rect(13.0, 20.0, 22.0, 17.0, FRAME)
+    p.poly([Vector2(13.0, 37.0), Vector2(35.0, 37.0), Vector2(30.0, 42.0), Vector2(18.0, 42.0)], FRAME)
+    p.rect(14.0, 21.0, 20.0, 16.0, Color(1.0, 0.82, 0.5))
+    p.poly([Vector2(14.0, 37.0), Vector2(34.0, 37.0), Vector2(29.0, 41.0), Vector2(19.0, 41.0)], Color(1.0, 0.82, 0.5))
+    for figure in range(3):
+        p.rect(17.0 + float(figure) * 6.0, 21.0, 3.0, 6.0, Color(0.35, 0.22, 0.2))
+        p.rect(17.0 + float(figure) * 6.0, 27.0, 3.0, 2.0, Color(0.9, 0.7, 0.55))
+    p.light(14.0, 21.0, 20.0, 18.0, WARM_LIGHT)
+    _door(p, 19.0, 10.0, 15.0)
+    _window_row(p, 4.0, 17.0, 9.0, 6.0, 9.0, 3.0, seed_value, 0, state)
+    _window_row(p, 31.0, width - 4.0, 9.0, 6.0, 9.0, 3.0, seed_value, 1, state)
+    var banners: Array = [Color(0.85, 0.3, 0.28), Color(0.95, 0.75, 0.25), Color(0.3, 0.55, 0.85)]
+    for index in range(3):
+        p.rect(3.0 + float(index) * 4.0, 30.0, 3.0, 11.0 - float(index), banners[index])
+        p.rect(36.0 + float(index) * 4.0, 30.0, 3.0, 9.0 + float(index), banners[2 - index])
 
 
 static func _research(p, state: Dictionary, width: float) -> void:
     var time_value := float(state.get("time", 0.0))
     var working := _working(state)
-    var seed_value := int(state.get("seed", 0))
-    _slab(p, width, 3.0)
-    _tex_blocks(p, 1.0, 3.0, width - 2.0, 22.0, Color(0.7, 0.74, 0.88), seed_value + 101)
-    p.rect(width - 8.0, 3.0, 7.0, 22.0, Color(0.0, 0.0, 0.0, 0.16))
-    p.rect(0.0, 25.0, width, 3.0, TRIM)
-    var dome := width * 0.5
-    for step in range(7):
-        var half := 12.0 - float(step) * 1.7
-        p.rect(dome - half, 28.0 + float(step) * 2.0, half * 2.0, 2.0, Color(0.58, 0.86, 0.98, 0.7))
-    p.rect(dome - 1.0, 40.0, 2.0, 3.0, STEEL)
-    var dish := Vector2(dome, 43.0)
-    var tilt := sin(time_value * 0.9) * 0.6 if working else 0.3
-    p.line(dish - Vector2(cos(tilt), sin(tilt)) * 6.0, dish + Vector2(cos(tilt), sin(tilt)) * 6.0, 1.6, STEEL)
-    _door(p, dome - 4.0, 8.0, 13.0, Color(0.3, 0.45, 0.6))
-    _window_row(p, 4.0, dome - 8.0, 11.0, 5.0, 8.0, 3.0, seed_value, 0, state)
-    _window_row(p, dome + 8.0, width - 5.0, 11.0, 5.0, 8.0, 3.0, seed_value, 1, state)
-    p.light(dome - 10.0, 29.0, 20.0, 8.0, Color(0.5, 0.9, 1.0, 0.35))
+    _shell(p, "stone", Color(0.62, 0.7, 0.78), STEEL_DARK, 191, width)
+    p.rect(5.0, 19.0, 38.0, 24.0, FRAME)
+    p.rect(6.0, 20.0, 36.0, 22.0, Color(0.16, 0.2, 0.3).lerp(GLASS, 0.15))
+    p.rect(8.0, 24.0, 14.0, 12.0, Color(0.05, 0.1, 0.12))
+    for point in range(7):
+        var y := 27.0 + sin(time_value * (2.0 if working else 0.0) + float(point)) * 3.0 + float(point % 2) * 1.5
+        p.rect(9.0 + float(point) * 2.0, y, 2.0, 2.0, Color(0.4, 1.0, 0.6))
+    var flasks: Array = [Color(0.9, 0.35, 0.35), Color(0.4, 0.85, 0.5), Color(0.4, 0.6, 0.95)]
+    for index in range(3):
+        var u := 26.0 + float(index) * 5.0
+        p.rect(u + 1.0, 33.0, 2.0, 4.0, Color(0.85, 0.95, 0.95))
+        p.poly([Vector2(u - 1.0, 24.0), Vector2(u + 5.0, 24.0), Vector2(u + 3.0, 30.0), Vector2(u + 1.0, 30.0)], flasks[index])
+        p.rect(u + 1.0, 30.0, 2.0, 3.0, Color(0.85, 0.95, 0.95, 0.7))
+        if working:
+            var phase := fposmod(time_value * 0.9 + float(index) * 0.3, 1.0)
+            p.rect(u + 1.0, 25.0 + phase * 4.0, 1.0, 1.0, Color(1.0, 1.0, 1.0, 1.0 - phase))
+    p.light(6.0, 20.0, 36.0, 22.0, Color(0.5, 0.85, 1.0, 0.22))
+    p.rect(3.0, 3.0, 12.0, 7.0, WOOD)
+    p.rect(35.0, 3.0, 10.0, 13.0, STEEL_DARK)
+    for led in range(3):
+        var on := int(time_value * 3.0 + float(led)) % 2 == 0
+        p.rect(37.0, 5.0 + float(led) * 4.0, 2.0, 2.0, GOOD if on else Color(0.1, 0.3, 0.15))
+    _door(p, 19.0, 10.0, 14.0, Color(0.55, 0.75, 0.85))
 
 
 static func _market(p, state: Dictionary, width: float) -> void:
-    _slab(p, width, 2.0)
-    var awnings: Array = [Color(0.9, 0.35, 0.3), Color(0.95, 0.8, 0.3), Color(0.35, 0.7, 0.55)]
-    var stalls := 3
-    var stall_w := (width - 2.0) / float(stalls)
-    for index in range(stalls):
-        var left := 1.0 + float(index) * stall_w
-        var awning: Color = awnings[index]
-        p.rect(left + 1.0, 2.0, 1.0, 16.0, WOOD_DARK)
-        p.rect(left + stall_w - 2.0, 2.0, 1.0, 16.0, WOOD_DARK)
-        p.rect(left, 2.0, stall_w - 1.0, 5.0, WOOD)
-        for stripe in range(int(stall_w / 2.0)):
-            p.rect(left + float(stripe) * 2.0, 18.0, 2.0, 5.0, awning if stripe % 2 == 0 else Color(1.0, 0.96, 0.9))
-        p.rect(left + 3.0, 7.0, 2.0, 2.0, Color(0.9, 0.3, 0.25))
-        p.rect(left + 6.0, 7.0, 2.0, 2.0, Color(0.95, 0.8, 0.3))
-    p.light(2.0, 14.0, width - 4.0, 3.0, Color(1.0, 0.85, 0.5, 0.5))
+    var time_value := float(state.get("time", 0.0))
+    _shell(p, "planks", Color(0.5, 0.38, 0.26), WOOD_DARK, 201, width)
+    p.rect(3.0, 3.0, 42.0, 10.0, WOOD)
+    p.rect(2.0, 13.0, 44.0, 2.0, WOOD_DARK)
+    var fruits: Array = [ALERT, Color(1.0, 0.75, 0.2), Color(0.45, 0.8, 0.35), ALERT]
+    for crate in range(4):
+        var u := 4.0 + float(crate) * 10.0
+        p.rect(u, 15.0, 8.0, 4.0, WOOD_DARK)
+        for fruit in range(3):
+            p.rect(u + 1.0 + float(fruit) * 2.5, 19.0, 2.0, 2.0, fruits[(crate + fruit) % 4])
+    for index in range(12):
+        p.rect(float(index) * 4.0, 32.0, 4.0, 10.0, ALERT if index % 2 == 0 else Color(0.95, 0.95, 0.92))
+        var drop := 3.0 + float(int(_hash(index + 3) * 2.0))
+        p.rect(float(index) * 4.0, 32.0 - drop, 4.0, drop, ALERT.darkened(0.2) if index % 2 == 0 else Color(0.8, 0.8, 0.78))
+    p.rect(2.0, 3.0, 2.0, 30.0, WOOD)
+    p.rect(44.0, 3.0, 2.0, 30.0, WOOD)
+    var swing := floorf(sin(time_value * 1.6) * 1.0)
+    p.rect(21.0, 22.0 + swing, 6.0, 6.0, Color(0.95, 0.78, 0.25))
+    p.rect(23.0, 24.0 + swing, 2.0, 2.0, Color(0.7, 0.5, 0.15))
+    p.rect(23.5, 28.0, 1.0, 4.0, FRAME)
 
 
 static func _medicine(p, state: Dictionary, width: float) -> void:
     var time_value := float(state.get("time", 0.0))
     var working := _working(state)
-    var seed_value := int(state.get("seed", 0))
-    _slab(p, width, 3.0)
-    _tex_blocks(p, 1.0, 3.0, width - 2.0, 30.0, Color(0.82, 0.9, 0.86), seed_value + 111, 3.0)
-    p.rect(width - 8.0, 3.0, 7.0, 30.0, Color(0.0, 0.0, 0.0, 0.14))
-    p.rect(0.0, 33.0, width, 3.0, Color(0.3, 0.55, 0.5))
-    var flask := width * 0.5
-    p.rect(flask - 2.0, 36.0, 4.0, 5.0, Color(0.85, 0.95, 0.95))
-    p.poly([Vector2(flask - 7.0, 36.0), Vector2(flask + 7.0, 36.0), Vector2(flask + 3.0, 41.0), Vector2(flask - 3.0, 41.0)], Color(0.4, 0.85, 0.6, 0.9))
+    _shell(p, "fine", Color(0.82, 0.9, 0.86), Color(0.3, 0.55, 0.5), 211, width)
+    p.rect(22.0, 32.0, 4.0, 6.0, Color(0.85, 0.95, 0.95))
+    p.rect(20.0, 38.0, 8.0, 2.0, Color(0.85, 0.95, 0.95))
+    p.poly([Vector2(13.0, 17.0), Vector2(35.0, 17.0), Vector2(28.0, 32.0), Vector2(20.0, 32.0)], Color(0.4, 0.85, 0.6, 0.95))
+    p.poly([Vector2(15.0, 19.0), Vector2(19.0, 19.0), Vector2(22.0, 30.0), Vector2(21.0, 30.0)], Color(0.8, 1.0, 0.9, 0.5))
     if working:
-        for index in range(3):
-            var phase := fmod(time_value * 0.8 + float(index) * 0.34, 1.0)
-            p.rect(flask - 2.0 + float(index) * 2.0, 41.0 + phase * 8.0, 2.0, 2.0, Color(0.6, 0.95, 0.75, 1.0 - phase))
-    p.light(flask - 8.0, 35.0, 16.0, 7.0, Color(0.4, 1.0, 0.65, 0.3))
-    _door(p, flask - 4.0, 8.0, 13.0, Color(0.4, 0.7, 0.6))
-    _window_row(p, 4.0, flask - 8.0, 12.0, 5.0, 8.0, 3.0, seed_value, 0, state)
-    _window_row(p, flask + 8.0, width - 5.0, 12.0, 5.0, 8.0, 3.0, seed_value, 1, state)
+        for index in range(4):
+            var phase := fposmod(time_value * 0.8 + float(index) * 0.25, 1.0)
+            p.rect(18.0 + float(index) * 4.0, 19.0 + phase * 12.0, 2.0, 2.0, Color(0.7, 1.0, 0.82, 1.0 - phase))
+    p.light(12.0, 16.0, 24.0, 16.0, Color(0.4, 1.0, 0.65, 0.3))
+    p.rect(4.0, 30.0, 9.0, 4.0, ALERT)
+    p.rect(4.0, 34.0, 9.0, 4.0, Color(0.95, 0.95, 0.95))
+    p.rect(36.0, 30.0, 9.0, 4.0, Color(0.95, 0.95, 0.95))
+    p.rect(36.0, 34.0, 9.0, 4.0, Color(0.3, 0.7, 0.95))
+    _door(p, 19.0, 10.0, 13.0, Color(0.4, 0.7, 0.6))
+    _window_row(p, 4.0, 17.0, 8.0, 5.0, 8.0, 3.0, int(state.get("seed", 0)), 0, state)
+    _window_row(p, 31.0, width - 4.0, 8.0, 5.0, 8.0, 3.0, int(state.get("seed", 0)), 1, state)
 
 
 static func _civic(p, state: Dictionary, width: float) -> void:
-    _slab(p, width, 3.0)
-    for index in range(3):
-        p.rect(0.0 + float(index), 3.0 + float(index) * 2.0, width - float(index) * 2.0, 2.0, Color(0.78, 0.78, 0.8))
-    _tex_blocks(p, 3.0, 9.0, width - 6.0, 22.0, Color(0.9, 0.88, 0.84), 121, 3.0)
-    var columns := maxi(3, int((width - 6.0) / 9.0))
-    var spacing := (width - 10.0) / float(columns - 1)
-    for index in range(columns):
-        var u := 4.0 + float(index) * spacing
-        p.rect(u, 9.0, 3.0, 22.0, Color(0.98, 0.96, 0.92))
-        p.rect(u + 2.0, 9.0, 1.0, 22.0, Color(0.78, 0.76, 0.72))
-    p.rect(1.0, 31.0, width - 2.0, 3.0, Color(0.7, 0.68, 0.66))
-    p.poly([Vector2(0.0, 34.0), Vector2(width, 34.0), Vector2(width * 0.5, 43.0)], Color(0.84, 0.82, 0.78))
-    p.poly([Vector2(6.0, 34.0), Vector2(width - 6.0, 34.0), Vector2(width * 0.5, 41.0)], Color(0.7, 0.68, 0.7))
-    p.rect(width * 0.5 - 3.0, 10.0, 6.0, 12.0, Color(0.3, 0.3, 0.42))
-    _flag(p, width * 0.5 - 0.5, 41.0, Color(0.9, 0.7, 0.25), float(state.get("time", 0.0)))
+    var time_value := float(state.get("time", 0.0))
+    _shell(p, "fine", Color(0.78, 0.74, 0.66), Color(0.7, 0.68, 0.66), 221, width)
+    p.rect(8.0, 3.0, 32.0, 2.0, Color(0.78, 0.78, 0.8))
+    for column in [3.0, 14.0, 31.0, 42.0]:
+        p.rect(column, 5.0, 4.0, 38.0, Color(0.98, 0.96, 0.92))
+        p.rect(column + 3.0, 5.0, 1.0, 38.0, Color(0.78, 0.76, 0.72))
+    p.rect(20.0, 5.0, 8.0, 17.0, Color(0.3, 0.3, 0.42))
+    p.rect(19.0, 22.0, 10.0, 2.0, Color(0.7, 0.68, 0.66))
+    p.rect(19.0, 28.0, 10.0, 10.0, Color(0.98, 0.96, 0.92))
+    p.rect(18.0, 27.0, 12.0, 1.0, Color(0.7, 0.68, 0.66))
+    p.rect(18.0, 38.0, 12.0, 1.0, Color(0.7, 0.68, 0.66))
+    var hour := time_value * 0.1
+    p.line(Vector2(24.0, 33.0), Vector2(24.0 + sin(hour * TAU) * 3.0, 33.0 + cos(hour * TAU) * 3.0), 1.0, Color(0.1, 0.1, 0.14))
+    p.line(Vector2(24.0, 33.0), Vector2(24.0 + sin(hour * TAU * 12.0) * 4.0, 33.0 + cos(hour * TAU * 12.0) * 4.0), 1.0, Color(0.1, 0.1, 0.14))
+    p.rect(5.0, 40.0, 38.0, 3.0, Color(0.9, 0.7, 0.25))
+    p.rect(5.0, 42.0, 38.0, 1.0, Color(0.7, 0.5, 0.15))
 
 
 static func _shaft(p, state: Dictionary, width: float) -> void:
     var time_value := float(state.get("time", 0.0))
     var working := bool(state.get("open", true))
-    _slab(p, width, 3.0)
-    p.rect(6.0, 3.0, width - 12.0, 3.0, Color(0.1, 0.09, 0.11))
-    p.rect(8.0, 3.0, 2.0, 24.0, STEEL_DARK)
-    p.rect(width - 10.0, 3.0, 2.0, 24.0, STEEL_DARK)
-    p.rect(8.0, 26.0, width - 16.0, 3.0, STEEL_DARK)
-    p.poly([Vector2(6.0, 29.0), Vector2(width - 6.0, 29.0), Vector2(width * 0.5, 35.0)], Color(0.42, 0.48, 0.56))
-    p.rect(width * 0.5 - 0.5, 6.0, 1.0, 20.0, Color(0.15, 0.15, 0.18))
-    var cage := 6.0 + (0.5 + 0.5 * sin(time_value * 0.9)) * 14.0 if working else 6.0
-    p.rect(width * 0.5 - 5.0, cage, 10.0, 9.0, Color(0.9, 0.7, 0.25))
-    p.rect(width * 0.5 - 4.0, cage + 1.0, 8.0, 6.0, Color(0.1, 0.1, 0.12))
-    for index in range(int((width - 12.0) / 4.0)):
-        p.rect(6.0 + float(index) * 4.0, 3.0, 2.0, 2.0, Color(0.95, 0.75, 0.2) if index % 2 == 0 else Color(0.12, 0.12, 0.14))
-    p.rect(width * 0.5 - 2.0, 29.0, 4.0, 3.0, GOOD if working else ALERT)
-    p.light(width * 0.5 - 3.0, 28.0, 6.0, 5.0, Color(1.0, 0.8, 0.3, 0.55))
+    _shell(p, "stone", CONCRETE, CONCRETE_DARK, 231, width)
+    p.rect(11.0, 3.0, 26.0, 31.0, Color(0.07, 0.07, 0.09))
+    p.rect(13.0, 3.0, 2.0, 29.0, STEEL_DARK)
+    p.rect(33.0, 3.0, 2.0, 29.0, STEEL_DARK)
+    p.rect(10.0, 32.0, 28.0, 3.0, STEEL_DARK)
+    var cage := 4.0 + (0.5 + 0.5 * sin(time_value * 0.9)) * 14.0 if working else 4.0
+    p.rect(23.5, cage + 12.0, 1.0, 32.0 - cage - 12.0, FRAME)
+    p.rect(16.0, cage, 16.0, 12.0, Color(0.9, 0.7, 0.25))
+    p.rect(17.0, cage + 1.0, 14.0, 9.0, Color(0.1, 0.1, 0.12))
+    p.rect(17.0, cage + 10.0, 14.0, 1.0, Color(0.9, 0.7, 0.25))
+    _stripes(p, 3.0, 3.0, 42.0, 2.0, 3.0)
+    p.rect(22.0, 38.0, 4.0, 4.0, GOOD if working else ALERT)
+    p.light(20.0, 36.0, 8.0, 8.0, Color(1.0, 0.8, 0.3, 0.55))
 
 
 # ---------------------------------------------------------------- state marks
@@ -731,10 +796,10 @@ static func _upgrade_marks(p, state: Dictionary, width: float, building_type: St
     var level := int(state.get("upgrade", 0))
     if level <= 0:
         return
-    var top := float(state.get("height", height_of(building_type))) + 2.0
+    var top := float(state.get("height", height_of(building_type))) - 7.0
     for index in range(level):
-        p.rect(width - 7.0 - float(index) * 5.0, top, 3.0, 3.0, Color(1.0, 0.85, 0.3))
-        p.rect(width - 6.0 - float(index) * 5.0, top + 3.0, 1.0, 1.0, Color(1.0, 0.95, 0.7))
+        p.rect(width - 8.0 - float(index) * 5.0, top, 3.0, 3.0, Color(1.0, 0.85, 0.3))
+        p.rect(width - 7.0 - float(index) * 5.0, top - 1.0, 1.0, 1.0, Color(1.0, 0.95, 0.7))
 
 
 static func _status_marks(p, state: Dictionary, width: float, building_type: String) -> void:
