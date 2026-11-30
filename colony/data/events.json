@@ -1,0 +1,81 @@
+{
+  "base_daily_chance": 0.14,
+  "min_day": 5,
+  "events": [
+    {
+      "id": "solar_storm",
+      "label": "Solar storm",
+      "weight": 3,
+      "duration": 2,
+      "output": {
+        "energy": 0.5
+      },
+      "text": "A solar storm halves energy output for 2 days."
+    },
+    {
+      "id": "drought",
+      "label": "Drought",
+      "weight": 3,
+      "duration": 3,
+      "output": {
+        "water": 0.55
+      },
+      "text": "A drought cuts water output for 3 days."
+    },
+    {
+      "id": "bumper_harvest",
+      "label": "Bumper harvest",
+      "weight": 3,
+      "duration": 3,
+      "output": {
+        "food": 1.5
+      },
+      "text": "Ideal weather boosts food output for 3 days."
+    },
+    {
+      "id": "fire",
+      "label": "Fire",
+      "weight": 3,
+      "duration": 0,
+      "effect": "fire",
+      "text": "A fire broke out."
+    },
+    {
+      "id": "meteor_shower",
+      "label": "Meteor shower",
+      "weight": 2,
+      "duration": 0,
+      "effect": "meteor",
+      "text": "A meteor shower hit the settlement."
+    },
+    {
+      "id": "trader_visit",
+      "label": "Trader visit",
+      "weight": 3,
+      "duration": 0,
+      "effect": "trade",
+      "text": "A trader arrived."
+    },
+    {
+      "id": "festival",
+      "label": "Street festival",
+      "weight": 2,
+      "duration": 0,
+      "effect": "morale",
+      "text": "Residents held a street festival."
+    }
+  ],
+  "prices": {
+    "food": 1.2,
+    "water": 1.0,
+    "timber": 1.6,
+    "stone": 1.5,
+    "metal": 3.0,
+    "planks": 3.2,
+    "components": 8.0
+  },
+  "trade": {
+    "surplus_threshold": 120.0,
+    "max_units": 40.0
+  }
+}

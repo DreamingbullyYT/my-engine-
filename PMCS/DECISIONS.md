@@ -353,3 +353,14 @@ Status: ACCEPTED — 2026-11-30 (cerință explicită din City Completion Gate).
 - Bunurile fizice (materiale, hrană, apă, componente, medicamente) nu mai intră instant în depozit: producătorul le pune într-un buffer de ieșire (outbox, 80 unități), iar logistica le transportă zilnic spre depozite. Fiecare district are o capacitate zilnică de transport (bază + warehouse + path) și un timp de drum în zile întregi care crește cu distanța și scade cu cărările. Bunurile rare pleacă primele; ce nu încape rămâne la producător. Utilitățile, creditele și cunoașterea circulă instant prin rețea. Nimic nu dispare (outbox + în drum + inventar se conservă); demolarea mută outbox-ul în depozit sau este refuzată.
 - Salvările folosesc schema 7 (shipments + outbox); salvările mai vechi se încarcă fără transporturi.
 - Încă neimplementat: buffer-e de intrare ale consumatorilor și timp de drum al bunurilor către consumatori (consumul rămâne instantaneu din stocul districtului). City Completion Gate rămâne DESCHIS.
+
+
+## D-030 — Progresie, scenarii, evenimente și facilități subterane
+Status: ACCEPTED — 2026-11-30 (instrucțiune explicită: „adaugă cât mai multe lucruri pe care le are The Final Earth 2", în limitele D-014).
+- Mecanici de gen, cu nume, valori, texte și artă proprii; nimic nu se copiază din The Final Earth 2 (D-014).
+- Epoci și obiective sunt date (`progression.json`); colonia furnizează un context read-only și plătește recompensele o singură dată. Scenariile schimbă resursele de start și rata evenimentelor și au scop/termen; jocul continuă după câștig sau pierdere.
+- Evenimentele sunt deterministe (seed lumii + zi) și afectează simularea reală: modificatori de producție, daune de condiție, vânzare de surplus. Pompierii (stație dotată cu personal, rază 20 tile) opresc incendiile; adăposturile subterane reduc daunele.
+- Facilitățile subterane trăiesc în celule excavate; starea lor aparține coloniei, se salvează opțional în schema 7 și se validează la încărcare. Rendarea doar le citește.
+- Salvările rămân pe schema 7 (secțiuni opționale); salvările vechi se încarcă fără a plăti recompense din nou.
+- Limite recunoscute: recompensele și recuperările depind de spațiul liber din depozite; echilibrul valorilor nu este testat în joc; nu există validare pe telefon. City Completion Gate rămâne DESCHIS; spațiul rămâne amânat (D-024).
+

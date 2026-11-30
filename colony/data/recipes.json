@@ -123,6 +123,13 @@
         "stone": 1
       },
       "base_output": 1
+    },
+    "wind_power": {
+      "inputs": {},
+      "outputs": {
+        "energy": 14
+      },
+      "base_output": 1
     }
   }
 }

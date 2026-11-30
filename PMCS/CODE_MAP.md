@@ -477,3 +477,19 @@ The sections above refer to the pre-reset tree and are historical. The source pa
 - `colony/placement.gd`: 2D tile-rectangle and stacking rules; `colony/colony_simulation.gd`: elevation in build/relocate/demolish/cancel and save schema 6.
 - `ui/game_theme.gd`, `ui/widgets/{pixel_icon,stat_bar,building_card}.gd`, `ui/screens/game_screen.gd`: touch-first HUD, build cards, placement flow, settings.
 - `tests/stacking_smoke.gd`, `tests/city_view_smoke.gd`: added to `.github/workflows/android-city.yml` beside the city and presentation smoke tests.
+
+
+---
+
+# Current source checkpoint — progression, events, underground facilities (2026-11-30; CI pending)
+
+- `colony/progression_system.gd`, `colony/data/progression.json`: eras, goals, scenarios, one-time rewards.
+- `colony/event_system.gd`, `colony/data/events.json`: deterministic events, lasting output modifiers, trade prices.
+- `colony/data/underground_facilities.json`: shelter, vault, geothermal tap definitions.
+- `colony/colony_simulation.gd`: event effects (fire, meteor, trade, morale), progress report, facility build/remove, schema-7 optional sections and validation.
+- `colony/production_system.gd`: `run_day(..., output_modifiers)`.
+- `colony/data/{buildings,recipes,technology}.json`: wind turbine, fire station, wind power recipe, Renewable Engineering and Emergency Services techs.
+- `rendering/city/building_art.gd`: wind turbine and fire station painters; `rendering/world_view.gd`: facility icons in underground cells.
+- `ui/screens/game_screen.gd`: Goals tab, facility controls, new-game scenario picker, safe side-panel rebuild.
+- `tests/{progression,events,underground_facilities,goals_ui}_smoke.gd`: added to `.github/workflows/android-city.yml`.
+

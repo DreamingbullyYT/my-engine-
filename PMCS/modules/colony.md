@@ -101,3 +101,11 @@ The historical implementation description above records the pre-D-026 prototype.
 - `buildings.json`: every building has `height_tiles` and `supports_stacking` (habitat, warehouse, clinic, medicine_lab).
 - Building records carry `elevation_tiles`; stacked buildings join the same district as the roof below through the x-adjacency route graph.
 - Save schema 6 stores elevation; schema 1–5 saves restore at elevation 0; invalid or floating layouts are refused. Test: `tests/stacking_smoke.gd`.
+
+
+### Progression, events and underground facilities (D-030, 2026-11-30; CI pending)
+- `progression_system.gd` (eras, goals, scenarios; API `configure`, `reset`, `measure`, `evaluate`, `next_era_requirements`, `objective_rows`, snapshot) and `event_system.gd` (`roll`, `start`, `output_modifiers`, `advance_day`, snapshot) are pure rule objects; `colony_simulation.gd` composes them.
+- Simulation API: `start_new_game(seed, scenario_id)`, `trigger_event`, `get_active_events`, `get_event_log`, `is_fire_protected`, `event_damage_reduction`, `evaluate_progress`, `get_progress_report`, `get_scenarios`, `get_underground_facility_catalog`, `get_underground_facilities`, `can_build_underground_facility`, `build_underground_facility`, `remove_underground_facility`; signals `city_event_started`, `progress_message`.
+- Daily order: construction/condition → event roll → production (with event modifiers) → facility output → logistics → citizens → research → event expiry → progression evaluation.
+- Tests: `progression_smoke`, `events_smoke`, `underground_facilities_smoke`, `goals_ui_smoke`.
+

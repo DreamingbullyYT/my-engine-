@@ -17,7 +17,7 @@ const HEIGHT_TILES: Dictionary = {
     "woodcutter": 4, "quarry": 4, "ore_mine": 4, "sawmill": 4, "smelter": 4,
     "workshop": 4, "clinic": 4, "sanitation": 4, "security_post": 4, "school": 4,
     "park": 4, "community_center": 4, "research_lab": 4, "market": 4,
-    "medicine_lab": 4, "civic_hall": 4, "access_shaft": 4
+    "medicine_lab": 4, "civic_hall": 4, "access_shaft": 4, "wind_turbine": 4, "fire_station": 4
 }
 
 const WALL := Color(0.76, 0.8, 0.86)
@@ -81,6 +81,8 @@ static func paint(p, building_type: String, state: Dictionary) -> void:
         "medicine_lab": _medicine(p, state, width)
         "civic_hall": _civic(p, state, width)
         "access_shaft": _shaft(p, state, width)
+        "wind_turbine": _wind_turbine(p, state, width)
+        "fire_station": _fire_station(p, state, width)
         _:
             p.rect(0.0, 0.0, width, 24.0, WALL)
     _tile_grid(p, width, full_height)
@@ -590,6 +592,54 @@ static func _security(p, state: Dictionary, width: float) -> void:
     if int(time_value * 1.5) % 2 == 0:
         p.rect(23.0, 43.0, 2.0, 2.0, Color(0.3, 0.55, 1.0))
         p.light(21.0, 41.0, 6.0, 6.0, Color(0.3, 0.55, 1.0, 0.6))
+
+
+static func _wind_turbine(p, state: Dictionary, width: float) -> void:
+    var working := _working(state)
+    var time_value := float(state.get("time", 0.0))
+    _shell(p, "stone", Color(0.24, 0.3, 0.4), STEEL_DARK, 211, width)
+    # Cutaway window onto the sky with a spinning rotor inside the block.
+    p.rect(4.0, 12.0, width - 8.0, 30.0, FRAME)
+    var sky: Color = Color(0.5, 0.74, 0.95).lerp(Color(0.07, 0.1, 0.22), clampf(p.night * 1.1, 0.0, 1.0))
+    p.rect(5.0, 13.0, width - 10.0, 28.0, sky)
+    p.rect(5.0, 13.0, width - 10.0, 4.0, Color(0.3, 0.55, 0.3))
+    p.rect(23.0, 17.0, 2.0, 11.0, Color(0.92, 0.94, 0.97))
+    var hub_u := 24.0
+    var hub_v := 29.0
+    var spin := time_value * (2.4 if working else 0.0)
+    for blade in range(3):
+        var a := spin + float(blade) * TAU / 3.0
+        p.line(Vector2(hub_u, hub_v), Vector2(hub_u + cos(a) * 11.0, hub_v + sin(a) * 11.0), 2.0, Color(0.95, 0.96, 0.98))
+    p.rect(hub_u - 1.5, hub_v - 1.5, 3.0, 3.0, ALERT if not working else STEEL)
+    p.rect(8.0, 4.0, 14.0, 6.0, FRAME)
+    p.rect(9.0, 5.0, 12.0, 4.0, Color(0.16, 0.2, 0.28))
+    var led: Color = GOOD if working else ALERT
+    p.rect(width - 8.0, 5.0, 3.0, 3.0, led)
+    p.light(width - 9.0, 4.0, 5.0, 5.0, Color(led.r, led.g, led.b, 0.7))
+
+
+static func _fire_station(p, state: Dictionary, width: float) -> void:
+    var working := _working(state)
+    var time_value := float(state.get("time", 0.0))
+    _shell(p, "bricks", Color(0.7, 0.3, 0.26), BRICK_DARK, 223, width)
+    # Engine bay: roll-up door with a hazard stripe above it.
+    p.rect(8.0, 3.0, 32.0, 22.0, FRAME)
+    p.rect(9.0, 4.0, 30.0, 20.0, Color(0.55, 0.58, 0.64))
+    for slat in range(6):
+        p.rect(9.0, 6.0 + float(slat) * 3.0, 30.0, 1.0, Color(0.38, 0.41, 0.48))
+    _stripes(p, 8.0, 26.0, 32.0, 2.0, 3.0)
+    # Hose reel, ladder rungs and a siren on the upper floor.
+    p.rect(5.0, 31.0, 12.0, 10.0, FRAME)
+    p.rect(6.0, 32.0, 10.0, 8.0, Color(0.18, 0.22, 0.3))
+    for rung in range(4):
+        p.rect(7.0 + float(rung) * 2.5, 32.0, 1.0, 8.0, STEEL)
+    p.rect(31.0, 31.0, 12.0, 10.0, FRAME)
+    p.rect(32.0, 32.0, 10.0, 8.0, GLASS.lerp(GLASS_NIGHT, clampf(p.night * 1.2, 0.0, 1.0)))
+    p.light(32.0, 32.0, 10.0, 8.0, WARM_LIGHT)
+    var flash := working and int(time_value * 2.0) % 2 == 0
+    p.rect(22.0, 33.0, 4.0, 4.0, ALERT if flash else ALERT.darkened(0.5))
+    if flash:
+        p.light(19.0, 30.0, 10.0, 10.0, Color(ALERT.r, ALERT.g, ALERT.b, 0.6))
 
 
 static func _school(p, state: Dictionary, width: float) -> void:

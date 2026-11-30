@@ -681,7 +681,28 @@ func _draw_underground() -> void:
             _painter.rect(u + 3.0, top + 3.0, 3.0, 2.0, fleck)
             _painter.rect(u + 7.0, top + 6.0, 2.0, 2.0, fleck.darkened(0.2))
         _painter.light(u + 5.0, top + 8.0, 2.0, 2.0, Color(1.0, 0.8, 0.4, 0.55))
+        _draw_facility_icon(u, top, String(cell.get("facility", "")))
     _painter.v_drop = 0.0
+
+
+## Tiny icon inside an excavated cell for the facility built there.
+func _draw_facility_icon(u: float, top: float, facility: String) -> void:
+    match facility:
+        "storm_shelter":
+            _painter.rect(u + 2.0, top + 2.0, 8.0, 8.0, Color(0.2, 0.34, 0.5))
+            _painter.rect(u + 3.0, top + 3.0, 6.0, 6.0, Color(0.34, 0.58, 0.82))
+            _painter.rect(u + 5.0, top + 4.0, 2.0, 4.0, Color(0.92, 0.95, 1.0))
+            _painter.rect(u + 4.0, top + 5.0, 4.0, 2.0, Color(0.92, 0.95, 1.0))
+        "cold_vault":
+            _painter.rect(u + 2.0, top + 2.0, 8.0, 8.0, Color(0.42, 0.34, 0.16))
+            _painter.rect(u + 3.0, top + 3.0, 6.0, 6.0, Color(0.86, 0.7, 0.3))
+            _painter.rect(u + 5.0, top + 5.0, 2.0, 2.0, Color(0.3, 0.24, 0.1))
+        "geothermal_tap":
+            var glow := 0.55 + 0.35 * sin(_time * 3.0)
+            _painter.rect(u + 2.0, top + 2.0, 8.0, 8.0, Color(0.4, 0.14, 0.1))
+            _painter.rect(u + 3.0, top + 3.0, 6.0, 6.0, Color(0.95, 0.4, 0.18))
+            _painter.rect(u + 5.0, top + 4.0, 2.0, 4.0, Color(1.0, 0.85, 0.4))
+            _painter.light(u + 2.0, top + 2.0, 8.0, 8.0, Color(1.0, 0.5, 0.2, glow * 0.6))
 
 
 func _deposit_color(resource_id: String) -> Color:

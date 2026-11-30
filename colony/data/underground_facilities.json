@@ -1,0 +1,37 @@
+{
+  "max_damage_reduction": 0.6,
+  "facilities": {
+    "storm_shelter": {
+      "label": "Storm Shelter",
+      "summary": "Cuts damage from meteors and fires by 30% (60% at most with several shelters).",
+      "cost": {
+        "stone": 20,
+        "timber": 8
+      },
+      "min_depth": 1,
+      "damage_reduction": 0.3
+    },
+    "cold_vault": {
+      "label": "Cold Vault",
+      "summary": "Adds 60 units of storage to the main warehouse.",
+      "cost": {
+        "stone": 25,
+        "metal": 8
+      },
+      "min_depth": 1,
+      "storage_bonus": 60
+    },
+    "geothermal_tap": {
+      "label": "Geothermal Tap",
+      "summary": "Draws heat from deep rock: 12 energy per day. Needs depth 3 or more.",
+      "cost": {
+        "metal": 22,
+        "stone": 10
+      },
+      "min_depth": 3,
+      "daily_output": {
+        "energy": 12
+      }
+    }
+  }
+}

@@ -3,7 +3,7 @@ class_name ColonyProductionSystem
 
 const World = preload("res://world/home_world_definition.gd")
 
-func run_day(buildings: Array, citizens: Array, ledger, recipes: Dictionary, priorities: Dictionary, deposits, logistics = null) -> Dictionary:
+func run_day(buildings: Array, citizens: Array, ledger, recipes: Dictionary, priorities: Dictionary, deposits, logistics = null, output_modifiers: Dictionary = {}) -> Dictionary:
     var produced: Dictionary = {}
     var consumed: Dictionary = {}
     var warnings: Array[String] = []
@@ -86,7 +86,7 @@ func run_day(buildings: Array, citizens: Array, ledger, recipes: Dictionary, pri
 
         var outputs: Dictionary = recipe.get("outputs", {})
         for resource_id in outputs:
-            var amount := float(outputs[resource_id]) * output_factor
+            var amount := float(outputs[resource_id]) * output_factor * float(output_modifiers.get(String(resource_id), 1.0))
             var accepted: float
             if logistics != null and logistics.is_hauled(String(resource_id)):
                 accepted = logistics.stage_output(building, String(resource_id), amount)

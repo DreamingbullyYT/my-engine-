@@ -18,7 +18,7 @@ const SIDE_WIDTH := 380.0
 const MARGIN := 10.0
 const SETTINGS_PATH := "user://settings.cfg"
 const CATEGORIES := ["all", "housing", "food", "utilities", "materials", "industry", "services", "logistics", "infrastructure", "research", "governance", "economy"]
-const TABS := ["Build", "Underground", "Residents", "Research", "Policies", "Reports", "Tutorial", "Settings"]
+const TABS := ["Build", "Goals", "Underground", "Residents", "Research", "Policies", "Reports", "Tutorial", "Settings"]
 const CHIP_RESOURCES := ["food", "water", "energy", "credits", "metal", "timber", "stone"]
 
 var _world_view
@@ -49,6 +49,7 @@ var _active_tab := "Build"
 var _selected_building_id := ""
 var _selected_citizen_id := ""
 var _demolish_armed := false
+var _new_game_armed := ""
 var _city_ui_active := true
 var _ghost_valid := false
 var _safe := Vector4.ZERO
@@ -768,8 +769,11 @@ func _show_tab(tab: String) -> void:
         _side_panel.visible = false
         _refresh_build_cards()
         return
+    if tab != "Settings":
+        _new_game_armed = ""
     _open_side(_tab_label(tab))
     match tab:
+        "Goals": _show_goals_tab()
         "Underground": _show_underground_tab()
         "Residents": _show_residents_tab()
         "Research": _show_research_tab()
@@ -817,6 +821,55 @@ func _show_underground_tab() -> void:
             var depth_value := int(option.get("depth", 1))
             _add_button("%s #%d · %s %d" % [_t("DIG"), sector_value, _t("DEPTH"), depth_value],
                 Callable(self, "_on_excavate_pressed").bind(sector_value, depth_value))
+    _show_facilities_section(cells)
+
+
+func _show_facilities_section(cells: Array) -> void:
+    var catalog: Dictionary = ColonySimulation.get_underground_facility_catalog()
+    if cells.is_empty() or catalog.is_empty():
+        return
+    _add_heading(_t("FACILITIES"))
+    for facility_variant in ColonySimulation.get_underground_facilities():
+        var facility: Dictionary = facility_variant
+        var placed: Dictionary = catalog.get(String(facility.get("type", "")), {})
+        var sector_value := int(facility.get("sector", 0))
+        var depth_value := int(facility.get("depth", 1))
+        _add_button("%s · #%d · %s %d · %s" % [String(placed.get("label", facility.get("type", ""))), sector_value, _t("DEPTH"), depth_value, _t("REMOVE_REFUND")],
+            Callable(self, "_on_facility_removed").bind(sector_value, depth_value))
+    var open_cells: Array = []
+    for cell_variant in cells:
+        if String(cell_variant.get("facility", "")).is_empty():
+            open_cells.append(cell_variant)
+    open_cells.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+        if int(a.get("depth", 0)) == int(b.get("depth", 0)):
+            return int(a.get("sector", 0)) < int(b.get("sector", 0))
+        return int(a.get("depth", 0)) < int(b.get("depth", 0)))
+    for type_id in catalog:
+        var definition: Dictionary = catalog[type_id]
+        _add_text("%s — %s (%s)" % [String(definition.get("label", type_id)), String(definition.get("summary", "")), _cost_text(definition.get("cost", {}))])
+        var shown := 0
+        for cell_variant in open_cells:
+            if shown >= 3:
+                break
+            if int(cell_variant.get("depth", 0)) < int(definition.get("min_depth", 1)):
+                continue
+            shown += 1
+            _add_button("%s · #%d · %s %d" % [_t("BUILD_HERE"), int(cell_variant.get("sector", 0)), _t("DEPTH"), int(cell_variant.get("depth", 1))],
+                Callable(self, "_on_facility_pressed").bind(String(type_id), int(cell_variant.get("sector", 0)), int(cell_variant.get("depth", 1))))
+
+
+func _on_facility_pressed(facility_type: String, sector: int, depth: int) -> void:
+    if ColonySimulation.build_underground_facility(facility_type, sector, depth):
+        _show_tab("Underground")
+    else:
+        _show_toast(ColonySimulation.message)
+
+
+func _on_facility_removed(sector: int, depth: int) -> void:
+    if ColonySimulation.remove_underground_facility(sector, depth):
+        _show_tab("Underground")
+    else:
+        _show_toast(ColonySimulation.message)
 
 
 func _on_excavate_pressed(sector: int, depth: int) -> void:
@@ -824,6 +877,62 @@ func _on_excavate_pressed(sector: int, depth: int) -> void:
         _show_tab("Underground")
     else:
         _show_toast(ColonySimulation.message)
+
+
+func _show_goals_tab() -> void:
+    var report: Dictionary = ColonySimulation.get_progress_report()
+    _add_heading("%s: %s" % [_t("ERA"), String(report.get("era_label", ""))])
+    var next_era: Dictionary = report.get("next_era", {})
+    if next_era.is_empty():
+        _add_text(_t("LAST_ERA"))
+    else:
+        _add_text("%s %s:" % [_t("NEXT_ERA"), String(next_era.get("label", ""))])
+        for row_variant in next_era.get("rows", []):
+            var row: Dictionary = row_variant
+            _add_text("%s %s: %s / %s" % [_check_mark(bool(row.get("met", false))), _requirement_label(String(row.get("label", ""))),
+                _progress_number(float(row.get("current", 0.0)), bool(row.get("percent", false))), _progress_number(float(row.get("target", 0.0)), bool(row.get("percent", false)))])
+    var scenario: Dictionary = report.get("scenario", {})
+    _add_heading(_t("SCENARIO"))
+    _add_text("%s — %s" % [String(scenario.get("label", "")), String(scenario.get("summary", ""))])
+    var state_text := _t("SCENARIO_" + String(scenario.get("state", "active")).to_upper())
+    if String(scenario.get("state", "")) == "active" and int(scenario.get("days_left", -1)) >= 0:
+        state_text += " · %d %s" % [int(scenario.get("days_left", 0)), _t("DAYS_LEFT")]
+    _add_text(state_text)
+    _add_heading(_t("GOALS"))
+    for objective_variant in report.get("objectives", []):
+        var objective: Dictionary = objective_variant
+        var line := "%s %s" % [_check_mark(bool(objective.get("done", false))), String(objective.get("label", ""))]
+        if not bool(objective.get("done", false)):
+            var percent := bool(objective.get("percent", false))
+            line += " (%s / %s) · %s" % [_progress_number(float(objective.get("current", 0.0)), percent), _progress_number(float(objective.get("target", 0.0)), percent), _cost_text(objective.get("reward", {}))]
+        _add_text(line)
+    _add_heading(_t("EVENTS"))
+    var active_events: Array = ColonySimulation.get_active_events()
+    if active_events.is_empty():
+        _add_text(_t("NO_ACTIVE_EVENTS"))
+    for event_variant in active_events:
+        var event_entry: Dictionary = event_variant
+        _add_text("%s · %d %s — %s" % [String(event_entry.get("label", "")), int(event_entry.get("days_left", 0)), _t("DAYS_LEFT"), String(event_entry.get("text", ""))])
+    var log: Array = ColonySimulation.get_event_log()
+    var first := maxi(0, log.size() - 5)
+    for index in range(log.size() - 1, first - 1, -1):
+        _add_text("%s %d: %s" % [_t("DAY"), int(log[index].get("day", 0)), String(log[index].get("label", ""))])
+
+
+func _check_mark(done: bool) -> String:
+    return "[x]" if done else "[ ]"
+
+
+func _progress_number(value: float, percent: bool) -> String:
+    return "%d%%" % int(round(value * 100.0)) if percent else str(int(round(value)))
+
+
+func _requirement_label(id: String) -> String:
+    if id == "population":
+        return _t("RESIDENTS")
+    if id == "happiness":
+        return _t("HAPPINESS")
+    return String(ColonySimulation.building_catalog.get(id, {}).get("label", id))
 
 
 func _show_residents_tab() -> void:
@@ -1000,6 +1109,22 @@ func _show_settings_tab() -> void:
         _save_settings()
     )
     _side_content.add_child(perf)
+    _add_heading(_t("NEW_GAME"))
+    var scenarios: Dictionary = ColonySimulation.get_scenarios()
+    for scenario_id in scenarios:
+        var armed := _new_game_armed == String(scenario_id)
+        var scenario_label := String(scenarios[scenario_id].get("label", scenario_id))
+        _add_button(("%s: %s" % [_t("CONFIRM_NEW_GAME"), scenario_label]) if armed else scenario_label, func():
+            if _new_game_armed == String(scenario_id):
+                _new_game_armed = ""
+                ColonySimulation.start_new_game(ColonySimulation.world_seed, String(scenario_id))
+                _world_view.focus_city()
+                _close_side()
+                _show_toast(String(scenarios[scenario_id].get("summary", "")))
+            else:
+                _new_game_armed = String(scenario_id)
+                _show_tab("Settings")
+        , armed)
     _add_heading(_t("SAVE_SYSTEM"))
     _add_button(_t("SAVE_NOW"), func(): SaveService.save_now())
     _add_button(_t("LOAD_SAVE"), func():
@@ -1037,9 +1162,12 @@ func _save_settings() -> void:
 
 # ------------------------------------------------------------------ helpers
 
+## Detach first and free later: the button that was just pressed is still emitting its
+## signal while the tab rebuilds, and freeing a locked object is an error.
 func _clear_side() -> void:
     for child in _side_content.get_children():
-        child.free()
+        _side_content.remove_child(child)
+        child.queue_free()
 
 
 func _add_heading(value: String) -> void:
@@ -1096,8 +1224,24 @@ func _show_toast(value: String) -> void:
     if not _city_ui_active or value.is_empty():
         return
     _toast_label.text = value
+    _place_toast()
     _toast_panel.visible = true
     _toast_timer.start()
+
+
+## Keeps the toast clear of the side panel: centred normally, in the free left area when
+## the side panel is open.
+func _place_toast() -> void:
+    if _side_panel.visible:
+        _toast_panel.anchor_left = 0.0
+        _toast_panel.anchor_right = 0.0
+        _toast_panel.offset_left = MARGIN + _safe.x
+        _toast_panel.offset_right = get_viewport_rect().size.x - (SIDE_WIDTH + MARGIN + _safe.z) - 8.0
+    else:
+        _toast_panel.anchor_left = 0.5
+        _toast_panel.anchor_right = 0.5
+        _toast_panel.offset_left = -300.0
+        _toast_panel.offset_right = 300.0
 
 
 func _on_save_completed(_success: bool, value: String) -> void:
@@ -1120,7 +1264,7 @@ func _category_label(category: String) -> String:
 func _t(key: String) -> String:
     var ro := LocaleService.current_locale == "ro"
     var translations := {
-        "LOGISTICS":["Logistică","Logistics"],"WAITING_PICKUP":["Așteaptă transport","Waiting for pickup"],"HAUL_CAPACITY":["Transportat","Hauled"],"TRANSPORT_SPEED":["Viteză","Speed"],"WAITING_AT_PRODUCERS":["Așteaptă la producători","Waiting at producers"],"IN_TRANSIT":["În drum","In transit"],"HAUL_LIMIT":["Capacitate zilnică maximă:","Daily haul limit:"],"ALL":["Toate","All"],"BUILD":["Construire","Build"],"UNDERGROUND":["Subteran","Underground"],"RESIDENTS":["Locuitori","Residents"],"RESEARCH":["Cercetare","Research"],"POLICIES":["Politici","Policies"],"REPORTS":["Rapoarte","Reports"],"TUTORIAL":["Tutorial","Tutorial"],"SETTINGS":["Setări","Settings"],
+        "LOGISTICS":["Logistică","Logistics"],"WAITING_PICKUP":["Așteaptă transport","Waiting for pickup"],"HAUL_CAPACITY":["Transportat","Hauled"],"TRANSPORT_SPEED":["Viteză","Speed"],"WAITING_AT_PRODUCERS":["Așteaptă la producători","Waiting at producers"],"IN_TRANSIT":["În drum","In transit"],"HAUL_LIMIT":["Capacitate zilnică maximă:","Daily haul limit:"],"ALL":["Toate","All"],"BUILD":["Construire","Build"],"GOALS":["Obiective","Goals"],"ERA":["Epocă","Era"],"NEXT_ERA":["Următoarea epocă:","Next era:"],"LAST_ERA":["Ai atins ultima epocă.","You reached the last era."],"SCENARIO":["Scenariu","Scenario"],"SCENARIO_ACTIVE":["În desfășurare","In progress"],"SCENARIO_WON":["Câștigat!","Won!"],"SCENARIO_LOST":["Termen depășit","Deadline passed"],"DAYS_LEFT":["zile rămase","days left"],"EVENTS":["Evenimente","Events"],"NO_ACTIVE_EVENTS":["Niciun eveniment activ.","No active events."],"FACILITIES":["Facilități subterane","Underground facilities"],"REMOVE_REFUND":["Elimină (35% înapoi)","Remove (35% back)"],"NEW_GAME":["Joc nou","New game"],"CONFIRM_NEW_GAME":["Confirmă (pierzi orașul)","Confirm (city is lost)"],"UNDERGROUND":["Subteran","Underground"],"RESIDENTS":["Locuitori","Residents"],"RESEARCH":["Cercetare","Research"],"POLICIES":["Politici","Policies"],"REPORTS":["Rapoarte","Reports"],"TUTORIAL":["Tutorial","Tutorial"],"SETTINGS":["Setări","Settings"],
         "CAT_HOUSING":["Locuințe","Housing"],"CAT_FOOD":["Hrană","Food"],"CAT_UTILITIES":["Utilități","Utilities"],"CAT_MATERIALS":["Materiale","Materials"],"CAT_INDUSTRY":["Industrie","Industry"],"CAT_SERVICES":["Servicii","Services"],"CAT_LOGISTICS":["Logistică","Logistics"],"CAT_INFRASTRUCTURE":["Infrastructură","Infrastructure"],"CAT_RESEARCH":["Cercetare","Research"],"CAT_GOVERNANCE":["Guvernare","Governance"],"CAT_ECONOMY":["Economie","Economy"],
         "SAVE":["Salvează","Save"],"POP":["Populație","Pop"],"DAY":["Ziua","Day"],"NO_BUILDINGS":["Nicio clădire în această categorie.","No buildings in this category."],
         "CANCEL":["Anulează","Cancel"],"BUILD_HERE":["Construiește","Build here"],"CENTER_CITY":["Centrează orașul","Center city"],

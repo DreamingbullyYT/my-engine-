@@ -1,0 +1,186 @@
+{
+  "eras": [
+    {
+      "id": "landing",
+      "label": "Landing Camp",
+      "min_population": 0,
+      "buildings": {},
+      "min_happiness": 0.0,
+      "reward": {}
+    },
+    {
+      "id": "settlement",
+      "label": "Settlement",
+      "min_population": 12,
+      "buildings": {
+        "habitat": 2
+      },
+      "min_happiness": 0.0,
+      "reward": {
+        "credits": 60,
+        "knowledge": 6
+      }
+    },
+    {
+      "id": "town",
+      "label": "Town",
+      "min_population": 28,
+      "buildings": {
+        "clinic": 1,
+        "school": 1
+      },
+      "min_happiness": 0.55,
+      "reward": {
+        "credits": 120,
+        "knowledge": 14
+      }
+    },
+    {
+      "id": "city",
+      "label": "City",
+      "min_population": 55,
+      "buildings": {
+        "civic_hall": 1,
+        "research_lab": 1
+      },
+      "min_happiness": 0.6,
+      "reward": {
+        "credits": 250,
+        "knowledge": 30
+      }
+    }
+  ],
+  "objectives": [
+    {
+      "id": "first_homes",
+      "label": "Build a second habitat",
+      "kind": "building_count",
+      "building": "habitat",
+      "min": 2,
+      "reward": {
+        "credits": 40
+      }
+    },
+    {
+      "id": "growing_community",
+      "label": "Reach 15 residents",
+      "kind": "population",
+      "min": 15,
+      "reward": {
+        "credits": 50
+      }
+    },
+    {
+      "id": "well_stocked",
+      "label": "Hold 180 food in storage",
+      "kind": "stock",
+      "resource": "food",
+      "min": 180,
+      "reward": {
+        "credits": 40
+      }
+    },
+    {
+      "id": "link_the_district",
+      "label": "Build 2 paths",
+      "kind": "building_count",
+      "building": "path",
+      "min": 2,
+      "reward": {
+        "credits": 30
+      }
+    },
+    {
+      "id": "build_up",
+      "label": "Stack a building on a roof",
+      "kind": "stacked",
+      "min": 1,
+      "reward": {
+        "credits": 30
+      }
+    },
+    {
+      "id": "first_planks",
+      "label": "Produce 40 planks",
+      "kind": "produced",
+      "resource": "planks",
+      "min": 40,
+      "reward": {
+        "credits": 60
+      }
+    },
+    {
+      "id": "scholars",
+      "label": "Complete 3 technologies",
+      "kind": "techs",
+      "min": 3,
+      "reward": {
+        "credits": 60,
+        "knowledge": 6
+      }
+    },
+    {
+      "id": "go_deep",
+      "label": "Excavate 3 underground cells",
+      "kind": "excavated",
+      "min": 3,
+      "reward": {
+        "credits": 50
+      }
+    },
+    {
+      "id": "safe_town",
+      "label": "Build a fire station",
+      "kind": "building_count",
+      "building": "fire_station",
+      "min": 1,
+      "reward": {
+        "credits": 40
+      }
+    },
+    {
+      "id": "happy_city",
+      "label": "Reach 75% happiness",
+      "kind": "happiness",
+      "min": 0.75,
+      "reward": {
+        "credits": 80
+      }
+    }
+  ],
+  "scenarios": {
+    "settlement": {
+      "label": "Peaceful Settlement",
+      "summary": "The standard start. Grow to 30 residents with 60% happiness.",
+      "resource_scale": 1.0,
+      "event_rate": 0.6,
+      "goal": {
+        "population": 30,
+        "happiness": 0.6,
+        "by_day": 0
+      }
+    },
+    "frontier": {
+      "label": "Hard Frontier",
+      "summary": "Fewer supplies, frequent storms and fires. Reach 25 residents with 50% happiness by day 60.",
+      "resource_scale": 0.6,
+      "event_rate": 1.3,
+      "goal": {
+        "population": 25,
+        "happiness": 0.5,
+        "by_day": 60
+      }
+    },
+    "boom": {
+      "label": "Boom Town",
+      "summary": "A rich start and fast growth. Reach 60 residents with 65% happiness by day 80.",
+      "resource_scale": 1.6,
+      "event_rate": 0.8,
+      "goal": {
+        "population": 60,
+        "happiness": 0.65,
+        "by_day": 80
+      }
+    }
+  }
+}

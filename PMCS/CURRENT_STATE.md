@@ -353,14 +353,27 @@ D-026 reset was followed by the first source reconstruction commit. This checkpo
 - Not done and still open for the City Completion Gate: logistics with capacity and transport time, underground buildings and services, simulation-side complete citizen routines, economic progression and scenarios, optimization/measurement, and physical-phone validation. The city is NOT complete; space stays postponed (D-024).
 
 
-## Uniform 4×4 building blocks — 2026-11-29 (local tests pass; CI pending)
+## Uniform 4×4 building blocks — 2026-11-29 (CI VERIFIED; NOT PHONE VALIDATED)
 
 - Every catalogue building is now 4×4 tiles with a flat roof (D-028 update); all are stackable except park and access shaft. `building_art.gd` was rewritten as one consistent cutaway-block grammar (cobble base, material walls, flat roof trim, per-type scene).
-- The starting colony is five contiguous blocks (tiles -8…8). `city_gate_smoke` positions were moved to fit the 4-wide blocks; `stacking_smoke` and `city_view_smoke` were updated. Local: 69 / 7 / 59 / 16 assertions pass. No CI run yet for this change; not phone validated.
+- The starting colony is five contiguous blocks (tiles -8…8). `city_gate_smoke` positions were moved to fit the 4-wide blocks; `stacking_smoke` and `city_view_smoke` were updated. Local: 69 / 7 / 59 / 16 assertions pass. Actions run 46298996693 on commit 15d6281d05e5e4c2d4cb7e7d24d0c1c162985b10 succeeded (tests + Android ARM64 debug APK export; artifact `dream-engine-city-15d6281d05e5e4c2d4cb7e7d24d0c1c162985b10-android-arm64`, id 15325415850, 28,266,940 bytes, expires 2026-12-29). Not installed or run on a phone.
 
 
-## Routines and logistics slice — 2026-11-30 (local tests pass; CI pending)
+## Routines and logistics slice — 2026-11-30 (CI VERIFIED; NOT PHONE VALIDATED)
 
 - `colony/routine_system.gd`: sim-side citizen routines (activity + target building per day phase), published through `ColonySimulation.refresh_routines()` / `routines_updated`; the Residents tab shows what everyone is doing. Test: `tests/routine_smoke.gd` (14).
 - `colony/logistics_system.gd` + `colony/data/logistics.json`: outboxes, daily haul capacity, whole-day transport time, path speed bonus, scarce-first dispatch, conservation, save schema 7. Reports tab shows haul capacity, speed, goods waiting and in transit. Test: `tests/logistics_smoke.gd` (28).
-- Local totals: 69 / 7 / 59 / 16 / 14 / 28 assertions pass. No CI run yet for this slice; not phone validated. See D-029 for the remaining logistics gap (consumer-side transport).
+- Local totals: 69 / 7 / 59 / 16 / 14 / 28 assertions pass. Actions run 46352220885 on commit 1ba7bd9901412ce98bd51380db9748b920504399 succeeded: the log shows CITY_GATE 69, PRESENTATION 7, STACKING 59, CITY_VIEW 16, ROUTINE 14, LOGISTICS 28, then the APK export (artifact `dream-engine-city-1ba7bd9901412ce98bd51380db9748b920504399-android-arm64`, id 15346482636, 28,299,545 bytes, expires 2026-12-30). Not installed or run on a phone. See D-029 for the remaining logistics gap (consumer-side transport).
+
+
+## Progression, events and underground facilities — 2026-11-30 (local tests pass; CI pending)
+
+- D-030. `colony/progression_system.gd` + `colony/data/progression.json`: four eras (Landing Camp → Settlement → Town → City) each with population, building and happiness requirements and a one-time reward; ten data-driven goals (building counts, population, stock, lifetime production, stacking, techs, excavated cells, happiness); three scenarios (Peaceful Settlement, Hard Frontier with a day-60 deadline, Boom Town with a day-80 deadline) that scale the starting supplies and the event rate and end as active / won / lost (play continues after either result).
+- `colony/event_system.gd` + `colony/data/events.json`: deterministic daily event roll from world seed + day (solar storm, drought, bumper harvest, fire, meteor shower, trader visit, street festival). Lasting events change real production through `output_modifiers`; fire is stopped by a staffed fire station within 20 tiles, meteors/fires are softened by underground shelters; the trader buys surplus at listed prices and is limited by the storage room for the credits (nothing is lost).
+- New buildings (original art, original names): Wind Turbine (tech Renewable Engineering, energy 14/day) and Fire Station (tech Emergency Services, 2 workers). Both are 4×4 stackable blocks.
+- `colony/data/underground_facilities.json`: Storm Shelter (−30% event damage each, capped at −60%), Cold Vault (+60 storage on the main warehouse), Geothermal Tap (+12 energy/day, depth ≥ 3). Built in excavated cells, paid from the district, one per cell, removal returns 35%. Icons are drawn inside the cells.
+- UI: new Goals tab (era, next-era requirements, scenario status and deadline, goals with progress and reward, active events and recent log), facility controls in the Underground tab, and a two-step New game scenario picker in Settings. A UI bug was found and fixed while testing it: tab rebuilds freed the button that was still emitting `pressed`, leaving it in the list.
+- Save: still schema 7. Optional sections `progression`, `events`, `underground_facilities`; older saves load, count what they already achieved without paying rewards again, and start with no events/facilities; a facility in an unexcavated cell, two in one cell, or one above its minimum depth is refused.
+- Tests (local, Godot 4.7.2 headless): `progression_smoke` (40), `events_smoke` (153), `underground_facilities_smoke` (36), `goals_ui_smoke` (20); the existing six still pass (69 / 7 / 61 / 16 / 14 / 28). All four new tests are in `android-city.yml`. No CI run yet for this slice; not phone validated.
+- Known limits: goal and era rewards are paid into storage and are partly lost if every building in the district is full; salvage from removed facilities is lost the same way; consumer-side transport is still missing; economic balance of costs, rewards, event frequency and scenario goals is untuned and has had no playtest; no performance measurement was done on a phone.
+- City Completion Gate stays OPEN. Still open: consumer-side logistics, balance/playtest, optimization and measurement, and physical-phone validation. Space stays postponed (D-024).

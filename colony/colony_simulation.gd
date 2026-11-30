@@ -4,6 +4,8 @@ signal changed
 signal message_changed(message: String)
 signal day_advanced(day: int)
 signal routines_updated(phase: String)
+signal city_event_started(event_id: String, text: String)
+signal progress_message(text: String)
 
 const World = preload("res://world/home_world_definition.gd")
 const Placement = preload("res://colony/placement.gd")
@@ -14,6 +16,8 @@ const WorkforceScript = preload("res://colony/workforce_system.gd")
 const ServiceScript = preload("res://colony/service_system.gd")
 const RoutineScript = preload("res://colony/routine_system.gd")
 const LogisticsScript = preload("res://colony/logistics_system.gd")
+const ProgressionScript = preload("res://colony/progression_system.gd")
+const EventScript = preload("res://colony/event_system.gd")
 const ProductionScript = preload("res://colony/production_system.gd")
 const ResearchScript = preload("res://colony/research_system.gd")
 const GovernanceScript = preload("res://colony/governance_system.gd")
@@ -53,6 +57,12 @@ var _routines
 var _logistics
 var last_logistics: Dictionary = {}
 var _routine_phase := ""
+var _progression
+var _events
+var _facilities: Dictionary = {}
+var _facility_catalog: Dictionary = {}
+var last_event_texts: Array[String] = []
+var last_progress_messages: Array[String] = []
 var _production
 var _research
 var _governance
@@ -70,6 +80,8 @@ func _init() -> void:
     _services = ServiceScript.new()
     _routines = RoutineScript.new()
     _logistics = LogisticsScript.new()
+    _progression = ProgressionScript.new()
+    _events = EventScript.new()
     _production = ProductionScript.new()
     _research = ResearchScript.new()
     _governance = GovernanceScript.new()
@@ -97,6 +109,9 @@ func _load_definitions() -> void:
     _terrain_config = _read_json("res://terrain/data/terrain_config.json")
     _underground.configure(_terrain_config)
     _logistics.configure(_read_json("res://colony/data/logistics.json"), resource_catalog)
+    _progression.configure(_read_json("res://colony/data/progression.json"))
+    _events.configure(_read_json("res://colony/data/events.json"))
+    _facility_catalog = _read_json("res://colony/data/underground_facilities.json")
     service_catalog.clear()
     for building_id in building_catalog:
         var definition: Dictionary = building_catalog[building_id]
@@ -114,7 +129,7 @@ func _read_json(path: String) -> Dictionary:
     var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
     return parsed if parsed is Dictionary else {}
 
-func start_new_game(seed_value: int = 40721) -> void:
+func start_new_game(seed_value: int = 40721, scenario_id: String = "settlement") -> void:
     day = 1
     world_seed = seed_value
     city_name = "New Horizon"
@@ -130,6 +145,11 @@ func start_new_game(seed_value: int = 40721) -> void:
     _analytics = AnalyticsScript.new()
     _tutorial = TutorialScript.new()
     _logistics.reset()
+    _progression.reset(scenario_id)
+    _events.reset()
+    _facilities.clear()
+    last_event_texts.clear()
+    last_progress_messages.clear()
     last_logistics = {}
     buildings.append(_make_building("habitat-1", "habitat", World.tile_to_angle(-8.0), true))
     buildings.append(_make_building("generator-1", "generator", World.tile_to_angle(-4.0), true))
@@ -137,10 +157,14 @@ func start_new_game(seed_value: int = 40721) -> void:
     buildings.append(_make_building("well-1", "well", World.tile_to_angle(4.0), true))
     buildings.append(_make_building("warehouse-1", "warehouse", World.tile_to_angle(8.0), true))
     var warehouse_index := buildings.size() - 1
-    buildings[warehouse_index]["inventory"] = {
+    var start_scale := float(_progression.scenario().get("resource_scale", 1.0))
+    var starting: Dictionary = {
         "credits": 260.0, "food": 110.0, "water": 100.0, "energy": 40.0,
         "timber": 45.0, "stone": 30.0, "metal": 55.0, "medical_supplies": 8.0
     }
+    for starting_id in starting:
+        starting[starting_id] = roundf(float(starting[starting_id]) * start_scale)
+    buildings[warehouse_index]["inventory"] = starting
     for index in range(STARTER_NAMES.size()):
         citizens.append(CitizenModel.create_citizen("citizen-%03d" % (index + 1), STARTER_NAMES[index], 19 + ((index * 7) % 31)))
     _routes.assign_districts(buildings)
@@ -546,8 +570,17 @@ func advance_day() -> void:
     _assign_workforce()
     if int(_governance.delegation_level) >= 1:
         _workforce.assign(buildings, citizens, worker_priorities)
-    var production_result: Dictionary = _production.run_day(buildings, citizens, _ledger, recipe_catalog, worker_priorities, _surface_deposits, _logistics)
-    last_production = production_result.get("produced", {})
+    last_event_texts.clear()
+    var rolled: String = _events.roll(world_seed, day, float(_progression.scenario().get("event_rate", 1.0)))
+    if not rolled.is_empty():
+        trigger_event(rolled)
+    var production_result: Dictionary = _production.run_day(buildings, citizens, _ledger, recipe_catalog, worker_priorities, _surface_deposits, _logistics, _events.output_modifiers())
+    var produced_today: Dictionary = production_result.get("produced", {})
+    var facility_output := _run_facility_day()
+    for facility_resource in facility_output:
+        produced_today[String(facility_resource)] = float(produced_today.get(String(facility_resource), 0.0)) + float(facility_output[facility_resource])
+    _progression.record_production(produced_today)
+    last_production = produced_today
     last_consumption = production_result.get("consumed", {})
     last_warnings = production_result.get("warnings", [])
     last_logistics = _logistics.run_day(buildings, _ledger, day)
@@ -606,6 +639,8 @@ func advance_day() -> void:
             _governance.policies["rationing"] = true
         elif food_stock > float(citizens.size()) * 4.0:
             _governance.policies["rationing"] = false
+    _events.advance_day()
+    evaluate_progress()
     _record_analytics(last_production, last_consumption)
     _tutorial.update_progress(get_summary())
     day_fraction = 0.0
@@ -751,6 +786,9 @@ func inspect_surface_deposit(angle: float, resource_id: String) -> Dictionary:
 
 func get_underground_state() -> Dictionary:
     var cells: Array[Dictionary] = _underground.get_all_cells()
+    for cell in cells:
+        var placed: Dictionary = _facilities.get(_facility_key(cell), {})
+        cell["facility"] = String(placed.get("type", ""))
     var entrances: Array[Dictionary] = _underground.get_entrances()
     var frontier: Array[Dictionary] = _underground.get_frontier_cells()
     return {
@@ -795,6 +833,329 @@ func set_city_name(value: String) -> void:
         city_name = cleaned.left(32)
         changed.emit()
 
+## ---------- Events ----------
+
+## Starts a city event now (also used by tests). Returns false for unknown ids.
+func trigger_event(event_id: String) -> bool:
+    var entry: Dictionary = _events.start(event_id, day)
+    if entry.is_empty():
+        return false
+    var text := String(entry.get("text", ""))
+    match String(entry.get("effect", "")):
+        "fire":
+            text = _apply_fire()
+        "meteor":
+            text = _apply_meteor()
+        "trade":
+            text = _apply_trade()
+        "morale":
+            _raise_morale(0.12)
+    last_event_texts.append(text)
+    _set_message(text)
+    city_event_started.emit(event_id, text)
+    return true
+
+func _event_rng(salt: int) -> RandomNumberGenerator:
+    var rng := RandomNumberGenerator.new()
+    rng.seed = hash([world_seed, day, salt])
+    return rng
+
+func _damageable_buildings() -> Array[int]:
+    var result: Array[int] = []
+    for index in range(buildings.size()):
+        var building: Dictionary = buildings[index]
+        if int(building.get("construction_days_remaining", 0)) <= 0 and not bool(building.get("is_path", false)):
+            result.append(index)
+    return result
+
+func _damage_building(index: int, amount: float) -> void:
+    var building: Dictionary = buildings[index]
+    var condition := clampf(float(building.get("condition", 1.0)) - amount, 0.0, 1.0)
+    building["condition"] = condition
+    if condition < 0.25:
+        building["operational"] = false
+        building["last_bottleneck"] = "Maintenance required"
+    buildings[index] = building
+
+## True when a staffed, working fire station covers the building.
+func is_fire_protected(building: Dictionary) -> bool:
+    var tile := World.angle_to_tile(float(building.get("angle", 0.0)))
+    for other in buildings:
+        var definition: Dictionary = building_catalog.get(String(other.get("type", "")), {})
+        var radius := float(definition.get("fire_protection_radius_tiles", 0.0))
+        if radius <= 0.0 or not bool(other.get("operational", false)) or int(other.get("workers", 0)) <= 0:
+            continue
+        if String(other.get("district_id", "")) != String(building.get("district_id", "")):
+            continue
+        if absf(World.angle_to_tile(float(other.get("angle", 0.0))) - tile) <= radius:
+            return true
+    return false
+
+func _apply_fire() -> String:
+    var candidates := _damageable_buildings()
+    if candidates.is_empty():
+        return "A fire flickered out on its own."
+    var index: int = candidates[_event_rng(31).randi() % candidates.size()]
+    var building: Dictionary = buildings[index]
+    var label := String(building.get("label", "building"))
+    if is_fire_protected(building):
+        return "Fire at %s was put out by the fire crews. No damage." % label
+    _damage_building(index, 0.35 * (1.0 - event_damage_reduction()))
+    return "Fire damaged %s. A staffed fire station nearby would stop this." % label
+
+func _apply_meteor() -> String:
+    var candidates := _damageable_buildings()
+    if candidates.is_empty():
+        return "Meteors burned up harmlessly."
+    var rng := _event_rng(47)
+    var hits := mini(2, candidates.size())
+    var damage := 0.25 * (1.0 - event_damage_reduction())
+    for hit in range(hits):
+        var pick := rng.randi() % candidates.size()
+        _damage_building(candidates[pick], damage)
+        candidates.remove_at(pick)
+    if event_damage_reduction() > 0.0:
+        return "A meteor shower hit the settlement; the shelters reduced the damage."
+    return "A meteor shower damaged %d buildings. Storm shelters underground reduce this." % hits
+
+func _district_free_room(district: String) -> float:
+    var room := 0.0
+    for building in buildings:
+        if String(building.get("district_id", "")) != district or not bool(building.get("accepts_inventory", false)):
+            continue
+        var used := 0.0
+        for value in building.get("inventory", {}).values():
+            used += float(value)
+        room += maxf(0.0, float(building.get("storage_capacity", 0.0)) - used)
+    return room
+
+## Sells surplus goods to a visiting trader. Credits need storage room, so a sale is limited
+## to what the district can actually hold (nothing is destroyed or lost).
+func _apply_trade() -> String:
+    var district := _primary_district()
+    var prices: Dictionary = _events.prices
+    var threshold := float(_events.trade.get("surplus_threshold", 120.0))
+    var cap := float(_events.trade.get("max_units", 40.0))
+    var earned := 0.0
+    var sold: Array[String] = []
+    var room := _district_free_room(district)
+    for resource_id in prices:
+        var price := float(prices[resource_id])
+        var stock: float = _ledger.total(buildings, String(resource_id), district)
+        var surplus := minf(cap, stock - threshold)
+        if price > 1.0:
+            surplus = minf(surplus, room / (price - 1.0))
+        if surplus <= 0.5:
+            continue
+        var taken: float = _ledger.withdraw(buildings, district, String(resource_id), surplus)
+        room += taken
+        var revenue := taken * price
+        var accepted: float = _ledger.deposit(buildings, district, "credits", revenue)
+        room -= accepted
+        earned += accepted
+        sold.append(String(resource_id))
+    if earned <= 0.0:
+        return "A trader visited but there was no surplus to sell (or no room for the credits)."
+    return "A trader bought surplus %s for %d credits." % [", ".join(sold), int(earned)]
+
+func _raise_morale(amount: float) -> void:
+    for citizen in citizens:
+        var needs: Dictionary = citizen.get("needs", {})
+        needs["social"] = minf(1.0, float(needs.get("social", 0.5)) + amount)
+        needs["recreation"] = minf(1.0, float(needs.get("recreation", 0.5)) + amount)
+        citizen["needs"] = needs
+
+func get_active_events() -> Array[Dictionary]:
+    var result: Array[Dictionary] = []
+    for item in _events.active:
+        var entry: Dictionary = _events.definition(String(item["id"]))
+        result.append({"id": String(item["id"]), "label": String(entry.get("label", item["id"])), "days_left": int(item["days_left"]), "text": String(entry.get("text", ""))})
+    return result
+
+func get_event_log() -> Array[Dictionary]:
+    var result: Array[Dictionary] = []
+    for entry in _events.log:
+        var definition: Dictionary = _events.definition(String(entry.get("id", "")))
+        result.append({"day": int(entry.get("day", 0)), "id": String(entry.get("id", "")), "label": String(definition.get("label", entry.get("id", "")))})
+    return result
+
+## ---------- Progression ----------
+
+func _progress_context() -> Dictionary:
+    var counts: Dictionary = {}
+    var stacked := 0
+    for building in buildings:
+        if int(building.get("construction_days_remaining", 0)) > 0 or not bool(building.get("operational", true)):
+            continue
+        var type_name := String(building.get("type", ""))
+        counts[type_name] = int(counts.get(type_name, 0)) + 1
+        if int(building.get("elevation_tiles", 0)) > 0:
+            stacked += 1
+    var summary := get_summary()
+    return {
+        "population": int(summary.get("population", 0)), "happiness": float(summary.get("happiness", 0.0)),
+        "buildings": counts, "stacked": stacked, "stocks": get_resource_summary(),
+        "techs": maxi(0, _research.completed.size()), "excavated": _underground.get_all_cells().size()
+    }
+
+## Awards new goals and eras. Safe to call at any time; rewards are paid once.
+func evaluate_progress() -> Dictionary:
+    var result: Dictionary = _progression.evaluate(_progress_context(), day)
+    var district := _primary_district()
+    for resource_id in result.get("rewards", {}):
+        _ledger.deposit(buildings, district, String(resource_id), float(result["rewards"][resource_id]))
+    last_progress_messages.clear()
+    for text in result.get("messages", []):
+        last_progress_messages.append(String(text))
+        progress_message.emit(String(text))
+    if not last_progress_messages.is_empty():
+        _set_message(last_progress_messages[last_progress_messages.size() - 1])
+    return result
+
+func get_progress_report() -> Dictionary:
+    var context := _progress_context()
+    var scenario: Dictionary = _progression.scenario()
+    var goal: Dictionary = scenario.get("goal", {})
+    var by_day := int(goal.get("by_day", 0))
+    return {
+        "era_id": _progression.era_id, "era_label": _progression.era_label(),
+        "next_era": _progression.next_era_requirements(context),
+        "objectives": _progression.objective_rows(context),
+        "scenario": {
+            "id": _progression.scenario_id, "label": String(scenario.get("label", "")), "summary": String(scenario.get("summary", "")),
+            "state": _progression.scenario_state, "population_goal": int(goal.get("population", 0)),
+            "happiness_goal": float(goal.get("happiness", 0.0)), "by_day": by_day,
+            "days_left": maxi(0, by_day - day) if by_day > 0 else -1
+        },
+        "log": _progression.log.duplicate(true)
+    }
+
+func get_scenarios() -> Dictionary:
+    return _progression.scenarios.duplicate(true)
+
+## ---------- Underground facilities ----------
+
+func get_underground_facility_catalog() -> Dictionary:
+    return _facility_catalog.get("facilities", {}).duplicate(true)
+
+func get_underground_facilities() -> Array[Dictionary]:
+    var result: Array[Dictionary] = []
+    for key in _facilities:
+        result.append(_facilities[key].duplicate(true))
+    result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+        if int(a["sector"]) == int(b["sector"]):
+            return int(a["depth"]) < int(b["depth"])
+        return int(a["sector"]) < int(b["sector"]))
+    return result
+
+func can_build_underground_facility(facility_type: String, sector: int, depth: int) -> bool:
+    return _facility_blocker(facility_type, sector, depth).is_empty()
+
+func _facility_blocker(facility_type: String, sector: int, depth: int) -> String:
+    var definition: Dictionary = _facility_catalog.get("facilities", {}).get(facility_type, {})
+    if definition.is_empty():
+        return "Unknown underground facility."
+    var cell: Dictionary = _underground.get_cell(sector, depth)
+    if cell.is_empty():
+        return "Excavate the cell first."
+    if _facilities.has(_facility_key(cell)):
+        return "That cell already holds a facility."
+    if depth < int(definition.get("min_depth", 1)):
+        return "This facility needs depth %d or more." % int(definition.get("min_depth", 1))
+    var costs: Dictionary = definition.get("cost", {})
+    var district := _primary_district()
+    for resource_id in costs:
+        if _ledger.total(buildings, String(resource_id), district) < float(costs[resource_id]):
+            return "Not enough %s." % String(resource_id)
+    return ""
+
+func build_underground_facility(facility_type: String, sector: int, depth: int) -> bool:
+    var blocker := _facility_blocker(facility_type, sector, depth)
+    if not blocker.is_empty():
+        _set_message(blocker)
+        return false
+    var definition: Dictionary = _facility_catalog["facilities"][facility_type]
+    var district := _primary_district()
+    for resource_id in definition.get("cost", {}):
+        _ledger.withdraw(buildings, district, String(resource_id), float(definition["cost"][resource_id]))
+    var cell: Dictionary = _underground.get_cell(sector, depth)
+    _facilities[_facility_key(cell)] = {"type": facility_type, "sector": int(cell["sector"]), "depth": depth, "built_day": day}
+    _apply_facility_effects()
+    _set_message("%s built underground." % String(definition.get("label", facility_type)))
+    changed.emit()
+    return true
+
+func remove_underground_facility(sector: int, depth: int) -> bool:
+    var cell: Dictionary = _underground.get_cell(sector, depth)
+    if cell.is_empty() or not _facilities.has(_facility_key(cell)):
+        return false
+    var facility: Dictionary = _facilities[_facility_key(cell)]
+    var definition: Dictionary = _facility_catalog.get("facilities", {}).get(String(facility["type"]), {})
+    var bonus := float(definition.get("storage_bonus", 0.0))
+    if bonus > 0.0:
+        var index := _primary_storage_index()
+        if _storage_used(index) > _base_storage_capacity(index) + _facility_total("storage_bonus") - bonus + 0.0001:
+            _set_message("Free storage space before removing this vault.")
+            return false
+    _facilities.erase(_facility_key(cell))
+    var district := _primary_district()
+    for resource_id in definition.get("cost", {}):
+        _ledger.deposit(buildings, district, String(resource_id), float(definition["cost"][resource_id]) * 0.35)
+    _apply_facility_effects()
+    _set_message("Underground facility removed.")
+    changed.emit()
+    return true
+
+func _facility_key(cell: Dictionary) -> String:
+    return "%d:%d" % [int(cell.get("sector", 0)), int(cell.get("depth", 0))]
+
+func _facility_total(field: String) -> float:
+    var total := 0.0
+    for key in _facilities:
+        var definition: Dictionary = _facility_catalog.get("facilities", {}).get(String(_facilities[key]["type"]), {})
+        total += float(definition.get(field, 0.0))
+    return total
+
+func event_damage_reduction() -> float:
+    return clampf(_facility_total("damage_reduction"), 0.0, float(_facility_catalog.get("max_damage_reduction", 0.6)))
+
+func _primary_storage_index() -> int:
+    for index in range(buildings.size()):
+        if bool(buildings[index].get("is_storage", false)):
+            return index
+    return -1
+
+func _base_storage_capacity(index: int) -> float:
+    if index < 0:
+        return 0.0
+    return float(building_catalog.get(String(buildings[index].get("type", "")), {}).get("storage_capacity", buildings[index].get("storage_capacity", 0.0)))
+
+func _storage_used(index: int) -> float:
+    if index < 0:
+        return 0.0
+    var used := 0.0
+    for value in buildings[index].get("inventory", {}).values():
+        used += float(value)
+    return used
+
+## Recomputes the capacity bonus on the main warehouse from the facilities that exist.
+func _apply_facility_effects() -> void:
+    var index := _primary_storage_index()
+    if index >= 0:
+        buildings[index]["storage_capacity"] = _base_storage_capacity(index) + _facility_total("storage_bonus")
+
+## Passive daily outputs of underground facilities (deposited straight into storage).
+func _run_facility_day() -> Dictionary:
+    var produced: Dictionary = {}
+    var district := _primary_district()
+    for key in _facilities:
+        var definition: Dictionary = _facility_catalog.get("facilities", {}).get(String(_facilities[key]["type"]), {})
+        var output: Dictionary = definition.get("daily_output", {})
+        for resource_id in output:
+            var accepted: float = _ledger.deposit(buildings, district, String(resource_id), float(output[resource_id]))
+            produced[String(resource_id)] = float(produced.get(String(resource_id), 0.0)) + accepted
+    return produced
+
 func get_snapshot() -> Dictionary:
     return {
         "schema_version": 7, "world_seed": world_seed, "city_name": city_name, "day": day,
@@ -808,7 +1169,10 @@ func get_snapshot() -> Dictionary:
         "population": {"immigration_cooldown": _population.immigration_cooldown},
         "analytics": _analytics.get_recent(), "tutorial": _tutorial.get_snapshot(),
         "worker_priorities": worker_priorities.duplicate(true),
-        "logistics": _logistics.get_snapshot()
+        "logistics": _logistics.get_snapshot(),
+        "progression": _progression.get_snapshot(),
+        "events": _events.get_snapshot(),
+        "underground_facilities": get_underground_facilities()
     }
 
 func restore_snapshot(snapshot: Dictionary) -> bool:
@@ -894,7 +1258,23 @@ func restore_snapshot(snapshot: Dictionary) -> bool:
                     break
             if not shaft_found:
                 return false
+    var restored_facilities: Dictionary = {}
+    var saved_facilities: Variant = snapshot.get("underground_facilities", [])
+    if saved_facilities is Array:
+        for saved_facility in saved_facilities:
+            if not (saved_facility is Dictionary):
+                return false
+            var facility_type := String(saved_facility.get("type", ""))
+            var facility_definition: Dictionary = _facility_catalog.get("facilities", {}).get(facility_type, {})
+            var facility_cell: Dictionary = restored_underground.get_cell(int(saved_facility.get("sector", 0)), int(saved_facility.get("depth", 0)))
+            if facility_definition.is_empty() or facility_cell.is_empty() or int(facility_cell["depth"]) < int(facility_definition.get("min_depth", 1)):
+                return false
+            var facility_key := _facility_key(facility_cell)
+            if restored_facilities.has(facility_key):
+                return false
+            restored_facilities[facility_key] = {"type": facility_type, "sector": int(facility_cell["sector"]), "depth": int(facility_cell["depth"]), "built_day": int(saved_facility.get("built_day", 1))}
     _underground = restored_underground
+    _facilities = restored_facilities
     _research.restore_snapshot(snapshot.get("research", {}))
     var governance: Dictionary = snapshot.get("governance", {})
     _governance.policies = governance.get("policies", _governance.policies).duplicate(true)
@@ -911,6 +1291,19 @@ func restore_snapshot(snapshot: Dictionary) -> bool:
     _routes.assign_districts(buildings)
     _assign_homes()
     _assign_workforce()
+    _apply_facility_effects()
+    last_event_texts.clear()
+    last_progress_messages.clear()
+    if snapshot.get("progression", null) is Dictionary:
+        _progression.restore_snapshot(snapshot["progression"])
+    else:
+        # An older save: record what is already achieved without paying rewards again.
+        _progression.reset("settlement")
+        _progression.evaluate(_progress_context(), day)
+    if snapshot.get("events", null) is Dictionary:
+        _events.restore_snapshot(snapshot["events"])
+    else:
+        _events.reset()
     refresh_routines()
     changed.emit()
     return true

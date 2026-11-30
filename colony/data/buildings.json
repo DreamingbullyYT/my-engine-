@@ -426,6 +426,43 @@
       "construction_days": 2,
       "storage_capacity": 35,
       "accepts_inventory": false
+    },
+    "wind_turbine": {
+      "label": "Wind Turbine",
+      "category": "utilities",
+      "summary": "Generates clean energy from the wind. Output is steady but modest.",
+      "width_tiles": 4,
+      "height_tiles": 4,
+      "supports_stacking": true,
+      "worker_slots": 1,
+      "recipe_id": "wind_power",
+      "cost": {
+        "metal": 18,
+        "timber": 6
+      },
+      "construction_days": 1,
+      "storage_capacity": 45,
+      "requires_tech": "renewable_engineering",
+      "accepts_inventory": true
+    },
+    "fire_station": {
+      "label": "Fire Station",
+      "category": "services",
+      "summary": "Crews put out fires before they spread. Protects buildings within its reach.",
+      "width_tiles": 4,
+      "height_tiles": 4,
+      "supports_stacking": true,
+      "worker_slots": 2,
+      "fire_protection_radius_tiles": 20,
+      "cost": {
+        "metal": 14,
+        "timber": 10,
+        "credits": 25
+      },
+      "construction_days": 2,
+      "storage_capacity": 45,
+      "requires_tech": "emergency_services",
+      "accepts_inventory": false
     }
   }
 }
