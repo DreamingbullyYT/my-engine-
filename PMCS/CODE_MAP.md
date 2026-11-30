@@ -493,3 +493,7 @@ The sections above refer to the pre-reset tree and are historical. The source pa
 - `ui/screens/game_screen.gd`: Goals tab, facility controls, new-game scenario picker, safe side-panel rebuild.
 - `tests/{progression,events,underground_facilities,goals_ui}_smoke.gd`: added to `.github/workflows/android-city.yml`.
 
+- `colony/budget_system.gd`, `colony/data/budget.json`: taxes, upkeep, tax levels (2026-11-30; CI pending).
+- `ui/widgets/swipe_scroll.gd`: finger/mouse-drag scrolling that starts on buttons; used by the build bar and the side panel.
+- `tests/budget_smoke.gd`, `tests/touch_ui_smoke.gd`: added to `.github/workflows/android-city.yml`.
+

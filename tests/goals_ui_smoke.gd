@@ -82,6 +82,17 @@ func _run() -> void:
     _buttons_with(screen, "Confirm (city is lost)")[0].pressed.emit()
     _check(sim.day == 1 and String(sim.get_progress_report()["scenario"]["id"]) == "frontier", "the confirmed scenario starts a fresh game")
 
+    # Taxes and budget.
+    screen._show_tab("Policies")
+    texts = _side_texts(screen)
+    _check(_has(texts, "Taxes") and _has(texts, "High taxes"), "the Policies tab offers tax levels")
+    _buttons_with(screen, "High taxes")[0].pressed.emit()
+    _check(String(sim.get_budget_report()["tax_level"]) == "high", "pressing a tax level changes it")
+    _check(_has(_side_texts(screen), "> High taxes") and _buttons_with(screen, "High taxes").size() == 1, "the chosen tax level is marked once after the tab rebuilds")
+    screen._show_tab("Reports")
+    texts = _side_texts(screen)
+    _check(_has(texts, "Daily budget") and _has(texts, "Income: +") and _has(texts, "Upkeep: -"), "the Reports tab shows the daily budget")
+
     # Every tab still opens.
     for tab in menu_tabs:
         screen._show_tab(tab)

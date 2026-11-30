@@ -26,6 +26,8 @@ var _painter = PainterScript.new()
 func _init() -> void:
     custom_minimum_size = CARD_SIZE
     focus_mode = Control.FOCUS_NONE
+    # PASS lets a swipe that starts on a card reach the scroll container behind it.
+    mouse_filter = Control.MOUSE_FILTER_PASS
     clip_text = true
     GameTheme.apply_card(self)
 

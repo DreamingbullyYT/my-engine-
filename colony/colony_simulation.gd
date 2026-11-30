@@ -18,6 +18,7 @@ const RoutineScript = preload("res://colony/routine_system.gd")
 const LogisticsScript = preload("res://colony/logistics_system.gd")
 const ProgressionScript = preload("res://colony/progression_system.gd")
 const EventScript = preload("res://colony/event_system.gd")
+const BudgetScript = preload("res://colony/budget_system.gd")
 const ProductionScript = preload("res://colony/production_system.gd")
 const ResearchScript = preload("res://colony/research_system.gd")
 const GovernanceScript = preload("res://colony/governance_system.gd")
@@ -59,6 +60,8 @@ var last_logistics: Dictionary = {}
 var _routine_phase := ""
 var _progression
 var _events
+var _budget
+var last_budget: Dictionary = {}
 var _facilities: Dictionary = {}
 var _facility_catalog: Dictionary = {}
 var last_event_texts: Array[String] = []
@@ -82,6 +85,7 @@ func _init() -> void:
     _logistics = LogisticsScript.new()
     _progression = ProgressionScript.new()
     _events = EventScript.new()
+    _budget = BudgetScript.new()
     _production = ProductionScript.new()
     _research = ResearchScript.new()
     _governance = GovernanceScript.new()
@@ -112,6 +116,7 @@ func _load_definitions() -> void:
     _progression.configure(_read_json("res://colony/data/progression.json"))
     _events.configure(_read_json("res://colony/data/events.json"))
     _facility_catalog = _read_json("res://colony/data/underground_facilities.json")
+    _budget.configure(_read_json("res://colony/data/budget.json"))
     service_catalog.clear()
     for building_id in building_catalog:
         var definition: Dictionary = building_catalog[building_id]
@@ -147,6 +152,8 @@ func start_new_game(seed_value: int = 40721, scenario_id: String = "settlement")
     _logistics.reset()
     _progression.reset(scenario_id)
     _events.reset()
+    _budget.reset()
+    last_budget = {}
     _facilities.clear()
     last_event_texts.clear()
     last_progress_messages.clear()
@@ -590,6 +597,7 @@ func advance_day() -> void:
             last_warnings.append("Transport capacity limits deliveries in %s (%d units waiting). Build warehouses or paths." % [String(district_id), int(float(district_report["waiting_for_capacity"]))])
         if float(district_report.get("waiting_for_storage", 0.0)) > 0.5:
             last_warnings.append("Storage is full in %s (%d units waiting at producers). Build warehouses." % [String(district_id), int(float(district_report["waiting_for_storage"]))])
+    _run_budget_day()
     var district_population: Dictionary = {}
     for citizen in citizens:
         var district := String(citizen.get("district_id", ""))
@@ -611,6 +619,7 @@ func advance_day() -> void:
         if bool(_governance.policies.get("education_fund", false)):
             coverage["education"] = minf(1.0, float(coverage.get("education", 0.0)) * 1.15)
         var updated := CitizenModel.update_daily(citizen, coverage, _governance.policies)
+        updated["happiness"] = clampf(float(updated.get("happiness", 0.0)) + _budget.happiness_effect(), 0.0, 1.0)
         citizens[index] = updated
         happiness_total += float(updated.get("happiness", 0.0))
         if float(supplies.get("food", 0.0)) < 0.75 or float(supplies.get("water", 0.0)) < 0.75:
@@ -752,6 +761,7 @@ func get_citizen_report(citizen_id: String) -> Dictionary:
             result["happiness_breakdown"] = CitizenModel.happiness_breakdown(citizen)
             result["home"] = _find_building(String(citizen.get("home_id", ""))).get("label", "No home")
             result["workplace"] = _find_building(String(citizen.get("job_building_id", ""))).get("label", "Unassigned")
+            result["job_building_id"] = String(citizen.get("job_building_id", ""))
             result["activity_target"] = _find_building(String(citizen.get("activity_target_id", ""))).get("label", "")
             return result
     return {}
@@ -832,6 +842,47 @@ func set_city_name(value: String) -> void:
     if not cleaned.is_empty():
         city_name = cleaned.left(32)
         changed.emit()
+
+## ---------- Budget ----------
+
+## Collects taxes and pays upkeep per district. Unpaid bills wear buildings out faster.
+func _run_budget_day() -> void:
+    var assessment: Dictionary = _budget.assess(buildings, citizens)
+    var income_received := 0.0
+    var paid := 0.0
+    var unpaid := 0.0
+    for district in assessment["districts"]:
+        var entry: Dictionary = assessment["districts"][district]
+        income_received += _ledger.deposit(buildings, String(district), "credits", float(entry["income"]))
+        var due := float(entry["due"])
+        var taken: float = _ledger.withdraw(buildings, String(district), "credits", due)
+        paid += taken
+        if due - taken > 0.0001:
+            unpaid += due - taken
+            for index in range(buildings.size()):
+                if String(buildings[index].get("district_id", "")) == String(district) and _budget.upkeep_of(buildings[index]) > 0.0:
+                    buildings[index]["condition"] = maxf(0.0, float(buildings[index].get("condition", 1.0)) - _budget.deficit_wear(due, taken))
+    last_budget = {
+        "tax_level": _budget.tax_level, "income": income_received, "taxes_due": float(assessment["income"]),
+        "upkeep": paid, "upkeep_due": float(assessment["due"]), "unpaid": unpaid, "net": income_received - paid
+    }
+    if float(assessment["income"]) - income_received > 0.01:
+        last_warnings.append("Storage is full: %d credits of taxes could not be stored. Build warehouses." % int(ceil(float(assessment["income"]) - income_received)))
+    if unpaid > 0.0001:
+        last_warnings.append("Budget deficit: %d credits of upkeep went unpaid, so buildings are wearing out faster." % int(ceil(unpaid)))
+
+func set_tax_level(level: String) -> bool:
+    if not _budget.set_tax_level(level):
+        return false
+    _set_message("%s set." % String(_budget.tax_levels[level].get("label", level)))
+    changed.emit()
+    return true
+
+func get_budget_report() -> Dictionary:
+    var levels: Dictionary = {}
+    for level_id in _budget.tax_levels:
+        levels[String(level_id)] = _budget.tax_levels[level_id].duplicate(true)
+    return {"tax_level": _budget.tax_level, "levels": levels, "last": last_budget.duplicate(true), "projection": _budget.assess(buildings, citizens)}
 
 ## ---------- Events ----------
 
@@ -1171,6 +1222,7 @@ func get_snapshot() -> Dictionary:
         "worker_priorities": worker_priorities.duplicate(true),
         "logistics": _logistics.get_snapshot(),
         "progression": _progression.get_snapshot(),
+        "budget": _budget.get_snapshot(),
         "events": _events.get_snapshot(),
         "underground_facilities": get_underground_facilities()
     }
@@ -1300,6 +1352,11 @@ func restore_snapshot(snapshot: Dictionary) -> bool:
         # An older save: record what is already achieved without paying rewards again.
         _progression.reset("settlement")
         _progression.evaluate(_progress_context(), day)
+    if snapshot.get("budget", null) is Dictionary:
+        _budget.restore_snapshot(snapshot["budget"])
+    else:
+        _budget.reset()
+    last_budget = {}
     if snapshot.get("events", null) is Dictionary:
         _events.restore_snapshot(snapshot["events"])
     else:

@@ -9,6 +9,7 @@ extends Control
 const WorldViewScript = preload("res://rendering/world_view.gd")
 const ThemeHelper = preload("res://ui/game_theme.gd")
 const PixelIcon = preload("res://ui/widgets/pixel_icon.gd")
+const SwipeScrollScript = preload("res://ui/widgets/swipe_scroll.gd")
 const BuildingCard = preload("res://ui/widgets/building_card.gd")
 const StatBar = preload("res://ui/widgets/stat_bar.gd")
 
@@ -25,7 +26,8 @@ var _world_view
 var _top_panel: PanelContainer
 var _top_content: HBoxContainer
 var _bottom_panel: PanelContainer
-var _cards_scroll: ScrollContainer
+var _cards_scroll
+var _side_scroll
 var _cards_content: HBoxContainer
 var _category_button: Button
 var _category_sheet: PanelContainer
@@ -171,7 +173,7 @@ func _create_bottom_bar() -> void:
     _category_button.focus_mode = Control.FOCUS_NONE
     _category_button.pressed.connect(_toggle_category_sheet)
     row.add_child(_category_button)
-    _cards_scroll = ScrollContainer.new()
+    _cards_scroll = SwipeScrollScript.new()
     _cards_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
     _cards_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
     _cards_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -239,7 +241,8 @@ func _create_side_panel() -> void:
     close_icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     close_button.add_child(close_icon)
     header.add_child(close_button)
-    var scroll := ScrollContainer.new()
+    var scroll := SwipeScrollScript.new()
+    _side_scroll = scroll
     scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
     scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -432,8 +435,10 @@ func _refresh_top() -> void:
 func _refresh_build_cards() -> void:
     if not is_instance_valid(_cards_content):
         return
+    var kept_scroll: int = _cards_scroll.scroll_horizontal
     for child in _cards_content.get_children():
-        child.free()
+        _cards_content.remove_child(child)
+        child.queue_free()
     _category_button.text = "%s\n▾" % _category_label(_category)
     var stocks: Dictionary = ColonySimulation.get_resource_summary()
     for building_type in ColonySimulation.get_available_buildings():
@@ -451,13 +456,17 @@ func _refresh_build_cards() -> void:
         card.setup(String(building_type), String(definition.get("label", building_type)), entries, float(definition.get("width_tiles", 3.0)), int(definition.get("height_tiles", -1)))
         card.tooltip_text = String(definition.get("summary", ""))
         var captured := String(building_type)
-        card.pressed.connect(func(): _start_placement(captured))
+        card.pressed.connect(func():
+            if not _cards_scroll.just_swiped():
+                _start_placement(captured)
+        )
         _cards_content.add_child(card)
     if _cards_content.get_child_count() == 0:
         var empty := Label.new()
         empty.text = _t("NO_BUILDINGS")
         ThemeHelper.apply_label(empty, 15)
         _cards_content.add_child(empty)
+    _cards_scroll.set_deferred("scroll_horizontal", kept_scroll)
 
 
 # ------------------------------------------------------------------ menu / sheets
@@ -706,22 +715,26 @@ func _show_citizen_inspector(citizen_id: String) -> void:
     var breakdown: Dictionary = report.get("happiness_breakdown", {})
     for factor in breakdown:
         _add_bar(String(factor).capitalize(), float(breakdown[factor]))
-    var job_picker := OptionButton.new()
-    job_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    job_picker.custom_minimum_size.y = ThemeHelper.TOUCH_MIN
-    job_picker.add_item(_t("ASSIGN_JOB"))
-    var job_ids: Array[String] = [""]
+    # A plain button list instead of a drop-down: on a phone the drop-down opens a popup window,
+    # which takes focus from the game, pauses it and rebuilds this panel while the popup is
+    # still opening; that crashed the game.
+    _add_heading(_t("ASSIGN_JOB"))
     for building in ColonySimulation.buildings:
-        if int(building.get("worker_slots", 0)) > 0 and bool(building.get("operational", true)):
-            job_picker.add_item(String(building.get("label", "")))
-            job_ids.append(String(building.get("id", "")))
-    job_picker.item_selected.connect(func(index: int):
-        if index > 0:
-            ColonySimulation.assign_worker(citizen_id, job_ids[index], true)
-            _show_toast(ColonySimulation.message)
-        _refresh()
-    )
-    _side_content.add_child(job_picker)
+        if int(building.get("worker_slots", 0)) <= 0 or not bool(building.get("operational", true)) or int(building.get("construction_days_remaining", 0)) > 0:
+            continue
+        var building_id := String(building.get("id", ""))
+        var is_current := building_id == String(report.get("job_building_id", ""))
+        var staffed := int(building.get("workers", 0))
+        var slots := int(building.get("worker_slots", 0))
+        _add_button("%s%s  %d/%d" % ["> " if is_current else "", String(building.get("label", "")), staffed, slots], func():
+            _assign_job(citizen_id, building_id)
+        , is_current)
+
+
+func _assign_job(citizen_id: String, building_id: String) -> void:
+    ColonySimulation.assign_worker(citizen_id, building_id, true)
+    _show_toast(ColonySimulation.message)
+    _refresh()
 
 
 func _on_routines_updated(_phase: String) -> void:
@@ -992,6 +1005,16 @@ func _show_policies_tab() -> void:
         check.custom_minimum_size.y = ThemeHelper.TOUCH_MIN
         check.toggled.connect(func(value: bool): ColonySimulation.set_policy(String(policy_id), value))
         _side_content.add_child(check)
+    _add_heading(_t("TAXES"))
+    var budget: Dictionary = ColonySimulation.get_budget_report()
+    for level_id in budget.get("levels", {}):
+        var level: Dictionary = budget["levels"][level_id]
+        var selected := String(level_id) == String(budget.get("tax_level", ""))
+        var level_text := "%s%s · %.1f/%s" % ["> " if selected else "", String(level.get("label", level_id)), float(level.get("tax_per_worker", 0.0)), _t("WORKER")]
+        _add_button(level_text, func():
+            ColonySimulation.set_tax_level(String(level_id))
+            _show_tab("Policies")
+        , selected)
     _add_heading(_t("MAYOR"))
     _add_text(_t("DELEGATION"))
     var delegation := HSlider.new()
@@ -1033,6 +1056,14 @@ func _show_reports_tab() -> void:
         var net := float(forecast.get("daily_net", 0.0))
         var projected := float(forecast.get("projected", 0.0))
         _add_text("%s: %s  (%s/%s) → %s" % [_resource_short(resource_id), _format_number(projected), _format_number(net), _t("DAY").to_lower(), _t("IN_7_DAYS")])
+    _add_heading(_t("BUDGET"))
+    var budget_report: Dictionary = ColonySimulation.get_budget_report()
+    var last_budget: Dictionary = budget_report.get("last", {})
+    var projection: Dictionary = budget_report.get("projection", {})
+    _add_text("%s: +%.1f · %s: -%.1f · %s: %+.1f" % [_t("INCOME"), float(projection.get("income", 0.0)), _t("UPKEEP"), float(projection.get("due", 0.0)),
+        _t("NET"), float(projection.get("income", 0.0)) - float(projection.get("due", 0.0))])
+    if not last_budget.is_empty():
+        _add_text("%s: %+.1f%s" % [_t("LAST_DAY"), float(last_budget.get("net", 0.0)), (" · %s %d" % [_t("UNPAID"), int(ceil(float(last_budget.get("unpaid", 0.0))))]) if float(last_budget.get("unpaid", 0.0)) > 0.0 else ""])
     _add_heading(_t("LOGISTICS"))
     var logistics: Dictionary = ColonySimulation.get_logistics_report()
     for district_id in logistics.get("districts", {}):
@@ -1193,7 +1224,11 @@ func _add_bar(label_text: String, value: float) -> void:
 
 
 func _add_button(value: String, callback: Callable, primary: bool = false) -> void:
-    _side_content.add_child(_make_button(value, callback, primary))
+    var button := _make_button(value, func():
+        if not _side_scroll.just_swiped():
+            callback.call()
+    , primary)
+    _side_content.add_child(button)
 
 
 func _make_button(value: String, callback: Callable, primary: bool = false) -> Button:
@@ -1201,6 +1236,7 @@ func _make_button(value: String, callback: Callable, primary: bool = false) -> B
     button.text = value
     button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     button.focus_mode = Control.FOCUS_NONE
+    button.mouse_filter = Control.MOUSE_FILTER_PASS
     ThemeHelper.apply_button(button, primary)
     button.pressed.connect(callback)
     return button
@@ -1264,7 +1300,7 @@ func _category_label(category: String) -> String:
 func _t(key: String) -> String:
     var ro := LocaleService.current_locale == "ro"
     var translations := {
-        "LOGISTICS":["Logistică","Logistics"],"WAITING_PICKUP":["Așteaptă transport","Waiting for pickup"],"HAUL_CAPACITY":["Transportat","Hauled"],"TRANSPORT_SPEED":["Viteză","Speed"],"WAITING_AT_PRODUCERS":["Așteaptă la producători","Waiting at producers"],"IN_TRANSIT":["În drum","In transit"],"HAUL_LIMIT":["Capacitate zilnică maximă:","Daily haul limit:"],"ALL":["Toate","All"],"BUILD":["Construire","Build"],"GOALS":["Obiective","Goals"],"ERA":["Epocă","Era"],"NEXT_ERA":["Următoarea epocă:","Next era:"],"LAST_ERA":["Ai atins ultima epocă.","You reached the last era."],"SCENARIO":["Scenariu","Scenario"],"SCENARIO_ACTIVE":["În desfășurare","In progress"],"SCENARIO_WON":["Câștigat!","Won!"],"SCENARIO_LOST":["Termen depășit","Deadline passed"],"DAYS_LEFT":["zile rămase","days left"],"EVENTS":["Evenimente","Events"],"NO_ACTIVE_EVENTS":["Niciun eveniment activ.","No active events."],"FACILITIES":["Facilități subterane","Underground facilities"],"REMOVE_REFUND":["Elimină (35% înapoi)","Remove (35% back)"],"NEW_GAME":["Joc nou","New game"],"CONFIRM_NEW_GAME":["Confirmă (pierzi orașul)","Confirm (city is lost)"],"UNDERGROUND":["Subteran","Underground"],"RESIDENTS":["Locuitori","Residents"],"RESEARCH":["Cercetare","Research"],"POLICIES":["Politici","Policies"],"REPORTS":["Rapoarte","Reports"],"TUTORIAL":["Tutorial","Tutorial"],"SETTINGS":["Setări","Settings"],
+        "LOGISTICS":["Logistică","Logistics"],"WAITING_PICKUP":["Așteaptă transport","Waiting for pickup"],"HAUL_CAPACITY":["Transportat","Hauled"],"TRANSPORT_SPEED":["Viteză","Speed"],"WAITING_AT_PRODUCERS":["Așteaptă la producători","Waiting at producers"],"IN_TRANSIT":["În drum","In transit"],"HAUL_LIMIT":["Capacitate zilnică maximă:","Daily haul limit:"],"ALL":["Toate","All"],"BUILD":["Construire","Build"],"GOALS":["Obiective","Goals"],"TAXES":["Taxe","Taxes"],"WORKER":["angajat","worker"],"BUDGET":["Buget zilnic","Daily budget"],"INCOME":["Venit","Income"],"UPKEEP":["Întreținere","Upkeep"],"NET":["Net","Net"],"LAST_DAY":["Ziua trecută","Last day"],"UNPAID":["neplătit","unpaid"],"ERA":["Epocă","Era"],"NEXT_ERA":["Următoarea epocă:","Next era:"],"LAST_ERA":["Ai atins ultima epocă.","You reached the last era."],"SCENARIO":["Scenariu","Scenario"],"SCENARIO_ACTIVE":["În desfășurare","In progress"],"SCENARIO_WON":["Câștigat!","Won!"],"SCENARIO_LOST":["Termen depășit","Deadline passed"],"DAYS_LEFT":["zile rămase","days left"],"EVENTS":["Evenimente","Events"],"NO_ACTIVE_EVENTS":["Niciun eveniment activ.","No active events."],"FACILITIES":["Facilități subterane","Underground facilities"],"REMOVE_REFUND":["Elimină (35% înapoi)","Remove (35% back)"],"NEW_GAME":["Joc nou","New game"],"CONFIRM_NEW_GAME":["Confirmă (pierzi orașul)","Confirm (city is lost)"],"UNDERGROUND":["Subteran","Underground"],"RESIDENTS":["Locuitori","Residents"],"RESEARCH":["Cercetare","Research"],"POLICIES":["Politici","Policies"],"REPORTS":["Rapoarte","Reports"],"TUTORIAL":["Tutorial","Tutorial"],"SETTINGS":["Setări","Settings"],
         "CAT_HOUSING":["Locuințe","Housing"],"CAT_FOOD":["Hrană","Food"],"CAT_UTILITIES":["Utilități","Utilities"],"CAT_MATERIALS":["Materiale","Materials"],"CAT_INDUSTRY":["Industrie","Industry"],"CAT_SERVICES":["Servicii","Services"],"CAT_LOGISTICS":["Logistică","Logistics"],"CAT_INFRASTRUCTURE":["Infrastructură","Infrastructure"],"CAT_RESEARCH":["Cercetare","Research"],"CAT_GOVERNANCE":["Guvernare","Governance"],"CAT_ECONOMY":["Economie","Economy"],
         "SAVE":["Salvează","Save"],"POP":["Populație","Pop"],"DAY":["Ziua","Day"],"NO_BUILDINGS":["Nicio clădire în această categorie.","No buildings in this category."],
         "CANCEL":["Anulează","Cancel"],"BUILD_HERE":["Construiește","Build here"],"CENTER_CITY":["Centrează orașul","Center city"],

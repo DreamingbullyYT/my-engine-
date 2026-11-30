@@ -1,0 +1,31 @@
+{
+  "default_tax_level": "normal",
+  "tax_levels": {
+    "low": {
+      "label": "Low taxes",
+      "tax_per_worker": 0.45,
+      "happiness": 0.03
+    },
+    "normal": {
+      "label": "Normal taxes",
+      "tax_per_worker": 0.9,
+      "happiness": 0.0
+    },
+    "high": {
+      "label": "High taxes",
+      "tax_per_worker": 1.6,
+      "happiness": -0.06
+    }
+  },
+  "upkeep": {
+    "default": 0.3,
+    "categories": {
+      "housing": 0.2,
+      "infrastructure": 0.08,
+      "services": 0.6,
+      "research": 0.6,
+      "governance": 0.6
+    }
+  },
+  "deficit_decay_per_day": 0.02
+}

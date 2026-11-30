@@ -364,3 +364,9 @@ Status: ACCEPTED — 2026-11-30 (instrucțiune explicită: „adaugă cât mai m
 - Salvările rămân pe schema 7 (secțiuni opționale); salvările vechi se încarcă fără a plăti recompense din nou.
 - Limite recunoscute: recompensele și recuperările depind de spațiul liber din depozite; echilibrul valorilor nu este testat în joc; nu există validare pe telefon. City Completion Gate rămâne DESCHIS; spațiul rămâne amânat (D-024).
 
+## D-031 — Buget zilnic și interfață fără ferestre popup
+Status: ACCEPTED — 2026-11-30.
+- Taxe plătite de rezidenții angajați și sănătoși, întreținere pe clădiri finalizate; nivelul de taxe e o politică a orașului. Întreținerea neplătită accelerează uzura și produce avertisment.
+- Interfața jocului nu folosește ferestre popup (drop-down, meniuri): pe telefon un popup ia focusul ferestrei, pauzează jocul și reconstruiește panoul în timp ce popup-ul se deschide, ceea ce a produs un crash. Listele de alegere sunt butoane în panou.
+- Derularea cu degetul pornește de pe butoane/carduri (SwipeScroll); un gest de derulare nu mai e tratat ca apăsare.
+
