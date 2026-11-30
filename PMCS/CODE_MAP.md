@@ -481,7 +481,7 @@ The sections above refer to the pre-reset tree and are historical. The source pa
 
 ---
 
-# Current source checkpoint — progression, events, underground facilities (2026-11-30; CI pending)
+# Current source checkpoint — progression, events, underground facilities (2026-11-30; CI verified in run 46394345485)
 
 - `colony/progression_system.gd`, `colony/data/progression.json`: eras, goals, scenarios, one-time rewards.
 - `colony/event_system.gd`, `colony/data/events.json`: deterministic events, lasting output modifiers, trade prices.
