@@ -104,6 +104,6 @@ The city smoke test now checks the citizen profile contract, age/home/job/workpl
 ## Progression, events, facilities and Goals UI smoke tests — CI verified in run 46394345485 (2026-11-30)
 `tests/progression_smoke.gd` (eras, goals, one-time rewards, scenario win/loss, snapshot hardening, legacy saves), `tests/events_smoke.gd` (deterministic rolls, lasting modifiers, fire/meteor/trade/morale, fire stations, wind turbine, save/load, 120-day stability), `tests/underground_facilities_smoke.gd` (costs, depth rules, shelter/vault/geothermal effects, salvage, save validation) and `tests/goals_ui_smoke.gd` (Goals tab, facility buttons, two-step new game) pass locally with Godot 4.7.2 headless (40 / 153 / 36 / 20 assertions) and are wired into `android-city.yml`. They do not prove phone rendering, touch comfort, balance or frame rate.
 
-## Budget and touch UI smoke tests — local pass, CI pending (2026-11-30)
+## Budget and touch UI smoke tests — CI verified in run 46500863753 (2026-11-30)
 `tests/budget_smoke.gd` (taxes, upkeep, tax levels, deficit wear, storage-full warning, saves) and `tests/touch_ui_smoke.gd` (synthetic touch swipes on the build bar and side panel, tap vs swipe, scroll position kept on refresh, resident job buttons, app focus loss with the resident panel open) pass locally with Godot 4.7.2 headless (29 / 19 assertions) and are wired into `android-city.yml`. Headless Godot has no touchscreen: the touch test exercises our SwipeScroll code with pushed touch events; it does not prove the phone's native touch behaviour.
 
