@@ -113,7 +113,7 @@ func _run() -> void:
     var saved_deposit_remaining := float(sim.inspect_surface_deposit(woodcutter_angle, "timber").get("remaining", 0.0))
     var saved_underground_cells: int = sim.get_underground_state().get("cells", []).size()
     var snapshot: Dictionary = sim.get_snapshot()
-    _check(int(snapshot.get("schema_version", 0)) == 6, "save schema includes persistent terrain state and building elevation")
+    _check(int(snapshot.get("schema_version", 0)) == 7, "save schema includes persistent terrain state and building elevation")
     var saved_day := int(snapshot.get("day", 0))
     sim.day = saved_day + 20
     _check(sim.restore_snapshot(snapshot), "versioned save snapshot restores")

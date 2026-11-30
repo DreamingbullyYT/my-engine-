@@ -76,7 +76,7 @@ func _run() -> void:
     # A completed stacked pair for save checks.
     _check(sim.build_at("clinic", warehouse_angle, 4), "a clinic can be stacked on a warehouse roof")
     var snapshot: Dictionary = sim.get_snapshot()
-    _check(int(snapshot.get("schema_version", 0)) == 6, "snapshot uses the elevation-aware schema")
+    _check(int(snapshot.get("schema_version", 0)) == 7, "snapshot uses the elevation-aware schema")
     var saved_elevations: Array[int] = []
     for saved in snapshot.get("buildings", []):
         saved_elevations.append(int(saved.get("elevation_tiles", 0)))

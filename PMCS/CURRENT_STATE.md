@@ -357,3 +357,10 @@ D-026 reset was followed by the first source reconstruction commit. This checkpo
 
 - Every catalogue building is now 4×4 tiles with a flat roof (D-028 update); all are stackable except park and access shaft. `building_art.gd` was rewritten as one consistent cutaway-block grammar (cobble base, material walls, flat roof trim, per-type scene).
 - The starting colony is five contiguous blocks (tiles -8…8). `city_gate_smoke` positions were moved to fit the 4-wide blocks; `stacking_smoke` and `city_view_smoke` were updated. Local: 69 / 7 / 59 / 16 assertions pass. No CI run yet for this change; not phone validated.
+
+
+## Routines and logistics slice — 2026-11-30 (local tests pass; CI pending)
+
+- `colony/routine_system.gd`: sim-side citizen routines (activity + target building per day phase), published through `ColonySimulation.refresh_routines()` / `routines_updated`; the Residents tab shows what everyone is doing. Test: `tests/routine_smoke.gd` (14).
+- `colony/logistics_system.gd` + `colony/data/logistics.json`: outboxes, daily haul capacity, whole-day transport time, path speed bonus, scarce-first dispatch, conservation, save schema 7. Reports tab shows haul capacity, speed, goods waiting and in transit. Test: `tests/logistics_smoke.gd` (28).
+- Local totals: 69 / 7 / 59 / 16 / 14 / 28 assertions pass. No CI run yet for this slice; not phone validated. See D-029 for the remaining logistics gap (consumer-side transport).

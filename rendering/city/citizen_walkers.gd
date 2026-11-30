@@ -12,7 +12,7 @@ const NIGHT_THRESHOLD := 0.55
 const ARRIVE_DISTANCE := 1.5
 const HIT_HALF_WIDTH := 7.0
 const HIT_HEIGHT := 18.0
-const INSIDE_ACTIVITIES := ["sleeping", "resting", "visiting_service", "sick_rest"]
+const INSIDE_ACTIVITIES := ["sleeping", "resting", "visiting_service", "sick_rest", "learning"]
 
 const SHIRTS: Array = [
     Color(0.85, 0.3, 0.28), Color(0.3, 0.55, 0.85), Color(0.95, 0.75, 0.25), Color(0.35, 0.72, 0.4),

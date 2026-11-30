@@ -83,6 +83,7 @@ func _ready() -> void:
     _create_toast()
     _create_perf_label()
     ColonySimulation.changed.connect(_refresh)
+    ColonySimulation.routines_updated.connect(_on_routines_updated)
     ColonySimulation.message_changed.connect(_show_toast)
     SaveService.save_completed.connect(_on_save_completed)
     SaveService.load_completed.connect(_on_load_completed)
@@ -642,6 +643,8 @@ func _show_building_inspector(building_id: String) -> void:
         _add_text(_t("OUTPUTS") + ": " + _cost_text(report.get("outputs", {})))
     if not report.get("inventory", {}).is_empty():
         _add_text(_t("LOCAL_STOCK") + ": " + _cost_text(report.get("inventory", {})))
+    if not report.get("outbox", {}).is_empty():
+        _add_text(_t("WAITING_PICKUP") + ": " + _cost_text(report.get("outbox", {})))
     var deposit: Dictionary = report.get("deposit", {})
     if not deposit.is_empty():
         _add_text("%s: %s" % [_t("LOCAL_DEPOSIT"), _format_number(float(deposit.get("remaining", 0.0)))])
@@ -720,13 +723,32 @@ func _show_citizen_inspector(citizen_id: String) -> void:
     _side_content.add_child(job_picker)
 
 
+func _on_routines_updated(_phase: String) -> void:
+    if not is_instance_valid(_world_view):
+        return
+    var underground_state: Dictionary = ColonySimulation.get_underground_state()
+    _world_view.set_world(ColonySimulation.buildings, ColonySimulation.citizens, ColonySimulation.building_catalog, ColonySimulation.day_fraction, underground_state.get("cells", []))
+    if not _selected_citizen_id.is_empty():
+        _show_citizen_inspector(_selected_citizen_id)
+
+
+func _routine_line() -> String:
+    var summary: Dictionary = ColonySimulation.get_routine_summary()
+    var parts: Array[String] = []
+    var counts: Dictionary = summary.get("counts", {})
+    for activity in counts:
+        parts.append("%d %s" % [int(counts[activity]), _activity_text(String(activity))])
+    return ", ".join(parts)
+
+
 func _activity_text(activity: String) -> String:
     var ro := LocaleService.current_locale == "ro"
     var names := {
         "sleeping": ["doarme acasă", "sleeping at home"], "working": ["lucrează", "working"],
         "commuting": ["pe drum", "on the way"], "leisure": ["timp liber", "relaxing"],
         "visiting_service": ["la un serviciu", "using a service"], "sick_rest": ["se odihnește bolnav", "resting while sick"],
-        "idle": ["fără activitate", "idle"], "resting": ["se odihnește", "resting"]
+        "idle": ["fără activitate", "idle"], "resting": ["se odihnește", "resting"],
+        "learning": ["la școală", "at school"]
     }
     if names.has(activity):
         return String(names[activity][0] if ro else names[activity][1])
@@ -805,6 +827,12 @@ func _on_excavate_pressed(sector: int, depth: int) -> void:
 
 
 func _show_residents_tab() -> void:
+    var routine_label := Label.new()
+    routine_label.text = _routine_line()
+    routine_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    routine_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    ThemeHelper.apply_label(routine_label, 14, ThemeHelper.TEXT_DIM)
+    _side_content.add_child(routine_label)
     var search := LineEdit.new()
     search.placeholder_text = _t("SEARCH_RESIDENTS")
     search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -896,6 +924,15 @@ func _show_reports_tab() -> void:
         var net := float(forecast.get("daily_net", 0.0))
         var projected := float(forecast.get("projected", 0.0))
         _add_text("%s: %s  (%s/%s) → %s" % [_resource_short(resource_id), _format_number(projected), _format_number(net), _t("DAY").to_lower(), _t("IN_7_DAYS")])
+    _add_heading(_t("LOGISTICS"))
+    var logistics: Dictionary = ColonySimulation.get_logistics_report()
+    for district_id in logistics.get("districts", {}):
+        var info: Dictionary = logistics["districts"][district_id]
+        _add_text("%s: %d/%s · %s: %.0f t/%s · %s: %d · %s: %d" % [
+            _t("HAUL_CAPACITY"), int(float(info.get("last", {}).get("used", 0.0))), _t("DAY").to_lower(),
+            _t("TRANSPORT_SPEED"), float(info.get("speed_tiles_per_day", 0.0)), _t("DAY").to_lower(),
+            _t("WAITING_AT_PRODUCERS"), int(float(info.get("waiting", 0.0))), _t("IN_TRANSIT"), int(float(info.get("in_transit", 0.0)))])
+        _add_text("%s %d" % [_t("HAUL_LIMIT"), int(float(info.get("capacity", 0.0)))])
     _add_heading(_t("BOTTLENECKS"))
     for warning in ColonySimulation.last_warnings:
         _add_text("• " + warning)
@@ -1083,7 +1120,7 @@ func _category_label(category: String) -> String:
 func _t(key: String) -> String:
     var ro := LocaleService.current_locale == "ro"
     var translations := {
-        "ALL":["Toate","All"],"BUILD":["Construire","Build"],"UNDERGROUND":["Subteran","Underground"],"RESIDENTS":["Locuitori","Residents"],"RESEARCH":["Cercetare","Research"],"POLICIES":["Politici","Policies"],"REPORTS":["Rapoarte","Reports"],"TUTORIAL":["Tutorial","Tutorial"],"SETTINGS":["Setări","Settings"],
+        "LOGISTICS":["Logistică","Logistics"],"WAITING_PICKUP":["Așteaptă transport","Waiting for pickup"],"HAUL_CAPACITY":["Transportat","Hauled"],"TRANSPORT_SPEED":["Viteză","Speed"],"WAITING_AT_PRODUCERS":["Așteaptă la producători","Waiting at producers"],"IN_TRANSIT":["În drum","In transit"],"HAUL_LIMIT":["Capacitate zilnică maximă:","Daily haul limit:"],"ALL":["Toate","All"],"BUILD":["Construire","Build"],"UNDERGROUND":["Subteran","Underground"],"RESIDENTS":["Locuitori","Residents"],"RESEARCH":["Cercetare","Research"],"POLICIES":["Politici","Policies"],"REPORTS":["Rapoarte","Reports"],"TUTORIAL":["Tutorial","Tutorial"],"SETTINGS":["Setări","Settings"],
         "CAT_HOUSING":["Locuințe","Housing"],"CAT_FOOD":["Hrană","Food"],"CAT_UTILITIES":["Utilități","Utilities"],"CAT_MATERIALS":["Materiale","Materials"],"CAT_INDUSTRY":["Industrie","Industry"],"CAT_SERVICES":["Servicii","Services"],"CAT_LOGISTICS":["Logistică","Logistics"],"CAT_INFRASTRUCTURE":["Infrastructură","Infrastructure"],"CAT_RESEARCH":["Cercetare","Research"],"CAT_GOVERNANCE":["Guvernare","Governance"],"CAT_ECONOMY":["Economie","Economy"],
         "SAVE":["Salvează","Save"],"POP":["Populație","Pop"],"DAY":["Ziua","Day"],"NO_BUILDINGS":["Nicio clădire în această categorie.","No buildings in this category."],
         "CANCEL":["Anulează","Cancel"],"BUILD_HERE":["Construiește","Build here"],"CENTER_CITY":["Centrează orașul","Center city"],

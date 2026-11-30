@@ -3,7 +3,7 @@ class_name ColonyProductionSystem
 
 const World = preload("res://world/home_world_definition.gd")
 
-func run_day(buildings: Array, citizens: Array, ledger, recipes: Dictionary, priorities: Dictionary, deposits) -> Dictionary:
+func run_day(buildings: Array, citizens: Array, ledger, recipes: Dictionary, priorities: Dictionary, deposits, logistics = null) -> Dictionary:
     var produced: Dictionary = {}
     var consumed: Dictionary = {}
     var warnings: Array[String] = []
@@ -87,11 +87,15 @@ func run_day(buildings: Array, citizens: Array, ledger, recipes: Dictionary, pri
         var outputs: Dictionary = recipe.get("outputs", {})
         for resource_id in outputs:
             var amount := float(outputs[resource_id]) * output_factor
-            var accepted: float = ledger.deposit(buildings, district_id, String(resource_id), amount)
+            var accepted: float
+            if logistics != null and logistics.is_hauled(String(resource_id)):
+                accepted = logistics.stage_output(building, String(resource_id), amount)
+            else:
+                accepted = ledger.deposit(buildings, district_id, String(resource_id), amount)
             if not deposit_resource.is_empty() and String(resource_id) == deposit_resource and accepted + 0.0001 < extracted_amount:
                 deposits.return_unstored(deposit_sector, deposit_resource, extracted_amount - accepted)
             produced[String(resource_id)] = float(produced.get(String(resource_id), 0.0)) + accepted
             if accepted + 0.0001 < amount:
-                warnings.append("%s is blocked by storage capacity." % String(building.get("label", recipe_id)))
+                warnings.append("%s is blocked by storage or transport capacity." % String(building.get("label", recipe_id)))
         buildings[index] = building
     return {"produced": produced, "consumed": consumed, "warnings": warnings}

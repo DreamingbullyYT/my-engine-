@@ -3,6 +3,7 @@ extends Node
 signal changed
 signal message_changed(message: String)
 signal day_advanced(day: int)
+signal routines_updated(phase: String)
 
 const World = preload("res://world/home_world_definition.gd")
 const Placement = preload("res://colony/placement.gd")
@@ -11,6 +12,8 @@ const LedgerScript = preload("res://colony/resource_ledger.gd")
 const RouteScript = preload("res://colony/route_system.gd")
 const WorkforceScript = preload("res://colony/workforce_system.gd")
 const ServiceScript = preload("res://colony/service_system.gd")
+const RoutineScript = preload("res://colony/routine_system.gd")
+const LogisticsScript = preload("res://colony/logistics_system.gd")
 const ProductionScript = preload("res://colony/production_system.gd")
 const ResearchScript = preload("res://colony/research_system.gd")
 const GovernanceScript = preload("res://colony/governance_system.gd")
@@ -46,6 +49,10 @@ var _ledger
 var _routes
 var _workforce
 var _services
+var _routines
+var _logistics
+var last_logistics: Dictionary = {}
+var _routine_phase := ""
 var _production
 var _research
 var _governance
@@ -61,6 +68,8 @@ func _init() -> void:
     _routes = RouteScript.new()
     _workforce = WorkforceScript.new()
     _services = ServiceScript.new()
+    _routines = RoutineScript.new()
+    _logistics = LogisticsScript.new()
     _production = ProductionScript.new()
     _research = ResearchScript.new()
     _governance = GovernanceScript.new()
@@ -87,6 +96,7 @@ func _load_definitions() -> void:
     technology_catalog = _read_json("res://colony/data/technology.json").get("technologies", {})
     _terrain_config = _read_json("res://terrain/data/terrain_config.json")
     _underground.configure(_terrain_config)
+    _logistics.configure(_read_json("res://colony/data/logistics.json"), resource_catalog)
     service_catalog.clear()
     for building_id in building_catalog:
         var definition: Dictionary = building_catalog[building_id]
@@ -119,6 +129,8 @@ func start_new_game(seed_value: int = 40721) -> void:
     _population = PopulationScript.new()
     _analytics = AnalyticsScript.new()
     _tutorial = TutorialScript.new()
+    _logistics.reset()
+    last_logistics = {}
     buildings.append(_make_building("habitat-1", "habitat", World.tile_to_angle(-8.0), true))
     buildings.append(_make_building("generator-1", "generator", World.tile_to_angle(-4.0), true))
     buildings.append(_make_building("farm-1", "farm", World.tile_to_angle(0.0), true))
@@ -136,6 +148,7 @@ func start_new_game(seed_value: int = 40721) -> void:
     _assign_workforce()
     _set_message("Settlement founded. Keep food, water, energy and public services connected.")
     _record_analytics({}, {})
+    refresh_routines()
     changed.emit()
 
 func _make_building(building_id: String, building_type: String, angle: float, completed: bool = false, elevation: int = 0) -> Dictionary:
@@ -158,6 +171,7 @@ func _make_building(building_id: String, building_type: String, angle: float, co
         "service_id": building_type if definition.has("service_need") else "",
         "district_id": "district-1",
         "inventory": {},
+        "outbox": {},
         "storage_capacity": float(definition.get("storage_capacity", 0.0)),
         "accepts_inventory": bool(definition.get("accepts_inventory", not String(definition.get("recipe_id", "")).is_empty() or bool(definition.get("is_storage", false)))),
         "is_storage": bool(definition.get("is_storage", false)),
@@ -179,11 +193,25 @@ func set_paused(value: bool) -> void:
 
 func set_day_fraction(value: float) -> void:
     day_fraction = clampf(value, 0.0, 1.0)
+    refresh_routines()
+
+## Publishes every citizen's current activity and target building for this point in the day.
+func refresh_routines() -> void:
+    if _routines == null:
+        return
+    _routine_phase = RoutineScript.phase_at(day_fraction)
+    _routines.apply(citizens, buildings, service_catalog, day_fraction)
+    routines_updated.emit(_routine_phase)
+
+func get_routine_summary() -> Dictionary:
+    return {"phase": RoutineScript.phase_at(day_fraction), "counts": RoutineScript.summarize(citizens)}
 
 func _process(delta: float) -> void:
     if paused:
         return
     day_fraction = fposmod(day_fraction + delta / DAY_LENGTH_SECONDS, 1.0)
+    if RoutineScript.phase_at(day_fraction) != _routine_phase:
+        refresh_routines()
 
 func _assign_homes() -> void:
     var homes: Array[Dictionary] = []
@@ -350,6 +378,9 @@ func demolish_building(building_id: String) -> bool:
         _set_message("Move residents before demolishing this habitat.")
         return false
     var district := String(building.get("district_id", ""))
+    if not _logistics.evacuate(buildings, index, _ledger):
+        _set_message("Free storage space before demolishing this building.")
+        return false
     var removed: Dictionary = buildings[index].duplicate(true)
     buildings.remove_at(index)
     var moved: Dictionary = {}
@@ -515,10 +546,17 @@ func advance_day() -> void:
     _assign_workforce()
     if int(_governance.delegation_level) >= 1:
         _workforce.assign(buildings, citizens, worker_priorities)
-    var production_result: Dictionary = _production.run_day(buildings, citizens, _ledger, recipe_catalog, worker_priorities, _surface_deposits)
+    var production_result: Dictionary = _production.run_day(buildings, citizens, _ledger, recipe_catalog, worker_priorities, _surface_deposits, _logistics)
     last_production = production_result.get("produced", {})
     last_consumption = production_result.get("consumed", {})
     last_warnings = production_result.get("warnings", [])
+    last_logistics = _logistics.run_day(buildings, _ledger, day)
+    for district_id in last_logistics.get("districts", {}):
+        var district_report: Dictionary = last_logistics["districts"][district_id]
+        if float(district_report.get("waiting_for_capacity", 0.0)) > 0.5:
+            last_warnings.append("Transport capacity limits deliveries in %s (%d units waiting). Build warehouses or paths." % [String(district_id), int(float(district_report["waiting_for_capacity"]))])
+        if float(district_report.get("waiting_for_storage", 0.0)) > 0.5:
+            last_warnings.append("Storage is full in %s (%d units waiting at producers). Build warehouses." % [String(district_id), int(float(district_report["waiting_for_storage"]))])
     var district_population: Dictionary = {}
     for citizen in citizens:
         var district := String(citizen.get("district_id", ""))
@@ -571,6 +609,7 @@ func advance_day() -> void:
     _record_analytics(last_production, last_consumption)
     _tutorial.update_progress(get_summary())
     day_fraction = 0.0
+    refresh_routines()
     day_advanced.emit(day)
     changed.emit()
 
@@ -646,7 +685,7 @@ func get_building_report(building_id: String) -> Dictionary:
         "workers": int(building.get("workers", 0)), "worker_slots": int(building.get("worker_slots", 0)),
         "housing_capacity": int(building.get("housing_capacity", 0)), "condition": float(building.get("condition", 1.0)),
         "upgrade_level": int(building.get("upgrade_level", 0)), "construction_days": int(building.get("construction_days_remaining", 0)),
-        "status": production_status, "inventory": stock, "inputs": recipe.get("inputs", {}),
+        "status": production_status, "inventory": stock, "outbox": building.get("outbox", {}).duplicate(true), "inputs": recipe.get("inputs", {}),
         "outputs": recipe.get("outputs", {}), "cost": definition.get("cost", {}),
         "deposit": deposit_info,
         "underground_sector": _underground.sector_for_angle(float(building.get("angle", 0.0))) if String(building.get("type", "")) == "access_shaft" else -1,
@@ -655,6 +694,22 @@ func get_building_report(building_id: String) -> Dictionary:
         "angle": float(building.get("angle", 0.0))
     }
 
+## Haul capacity, speed, goods waiting and in transit, per district (read-only).
+func get_logistics_report() -> Dictionary:
+    var districts: Dictionary = {}
+    for building in buildings:
+        var district_id := String(building.get("district_id", ""))
+        if district_id.is_empty() or districts.has(district_id):
+            continue
+        districts[district_id] = {
+            "capacity": _logistics.haul_capacity(buildings, district_id),
+            "speed_tiles_per_day": _logistics.travel_speed(buildings, district_id),
+            "waiting": _logistics.outbox_total(buildings, "", district_id),
+            "in_transit": _logistics.in_transit_total("", district_id),
+            "last": last_logistics.get("districts", {}).get(district_id, {})
+        }
+    return {"districts": districts, "shipments": _logistics.shipments.duplicate(true), "last": last_logistics.duplicate(true)}
+
 func get_citizen_report(citizen_id: String) -> Dictionary:
     for citizen in citizens:
         if String(citizen.get("id", "")) == citizen_id:
@@ -662,6 +717,7 @@ func get_citizen_report(citizen_id: String) -> Dictionary:
             result["happiness_breakdown"] = CitizenModel.happiness_breakdown(citizen)
             result["home"] = _find_building(String(citizen.get("home_id", ""))).get("label", "No home")
             result["workplace"] = _find_building(String(citizen.get("job_building_id", ""))).get("label", "Unassigned")
+            result["activity_target"] = _find_building(String(citizen.get("activity_target_id", ""))).get("label", "")
             return result
     return {}
 
@@ -741,7 +797,7 @@ func set_city_name(value: String) -> void:
 
 func get_snapshot() -> Dictionary:
     return {
-        "schema_version": 6, "world_seed": world_seed, "city_name": city_name, "day": day,
+        "schema_version": 7, "world_seed": world_seed, "city_name": city_name, "day": day,
         "surface_deposits": _surface_deposits.get_snapshot(),
         "underground": _underground.get_snapshot(),
         "id_sequence": id_sequence, "citizens": citizens.duplicate(true), "buildings": buildings.duplicate(true),
@@ -751,13 +807,18 @@ func get_snapshot() -> Dictionary:
         },
         "population": {"immigration_cooldown": _population.immigration_cooldown},
         "analytics": _analytics.get_recent(), "tutorial": _tutorial.get_snapshot(),
-        "worker_priorities": worker_priorities.duplicate(true)
+        "worker_priorities": worker_priorities.duplicate(true),
+        "logistics": _logistics.get_snapshot()
     }
 
 func restore_snapshot(snapshot: Dictionary) -> bool:
     var version := int(snapshot.get("schema_version", 1))
-    if version < 1 or version > 6:
+    if version < 1 or version > 7:
         return false
+    var restored_logistics = LogisticsScript.new()
+    if version >= 7 and snapshot.has("logistics"):
+        if not restored_logistics.restore_snapshot(snapshot.get("logistics", {}), resource_catalog):
+            return false
     var restored_seed := int(snapshot.get("world_seed", 40721))
     var restored_deposits = SurfaceDepositsScript.new()
     if version >= 4 and snapshot.has("surface_deposits"):
@@ -793,6 +854,14 @@ func restore_snapshot(snapshot: Dictionary) -> bool:
             restored["storage_capacity"] = float(definition.get("storage_capacity", restored.get("storage_capacity", 0.0)))
             restored["accepts_inventory"] = bool(definition.get("accepts_inventory", not String(definition.get("recipe_id", "")).is_empty() or bool(definition.get("is_storage", false))))
             restored["inventory"] = restored.get("inventory", {})
+            var restored_outbox: Dictionary = {}
+            var saved_outbox: Variant = restored.get("outbox", {})
+            if saved_outbox is Dictionary:
+                for outbox_resource in saved_outbox:
+                    var outbox_amount := float(saved_outbox[outbox_resource])
+                    if resource_catalog.has(String(outbox_resource)) and outbox_amount > 0.0 and not is_nan(outbox_amount) and not is_inf(outbox_amount):
+                        restored_outbox[String(outbox_resource)] = outbox_amount
+            restored["outbox"] = restored_outbox
             restored["condition"] = clampf(float(restored.get("condition", 1.0)), 0.0, 1.0)
             restored["operational"] = bool(restored.get("operational", true))
             buildings.append(restored)
@@ -836,9 +905,13 @@ func restore_snapshot(snapshot: Dictionary) -> bool:
     _analytics.history = snapshot.get("analytics", [])
     _tutorial.restore_snapshot(snapshot.get("tutorial", {}))
     worker_priorities = snapshot.get("worker_priorities", worker_priorities).duplicate(true)
+    _logistics.shipments = restored_logistics.shipments
+    _logistics.next_shipment = restored_logistics.next_shipment
+    last_logistics = {}
     _routes.assign_districts(buildings)
     _assign_homes()
     _assign_workforce()
+    refresh_routines()
     changed.emit()
     return true
 
