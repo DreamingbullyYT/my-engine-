@@ -62,6 +62,7 @@ var _progression
 var _events
 var _budget
 var last_budget: Dictionary = {}
+var last_power_draw := 0.0
 var _facilities: Dictionary = {}
 var _facility_catalog: Dictionary = {}
 var last_event_texts: Array[String] = []
@@ -107,6 +108,7 @@ func _ready() -> void:
 
 func _load_definitions() -> void:
     building_catalog = _read_json("res://colony/data/buildings.json").get("buildings", {})
+    _logistics.set_building_catalog(building_catalog)
     resource_catalog = _read_json("res://colony/data/resources.json").get("resources", {})
     recipe_catalog = _read_json("res://colony/data/recipes.json").get("recipes", {})
     technology_catalog = _read_json("res://colony/data/technology.json").get("technologies", {})
@@ -172,6 +174,9 @@ func start_new_game(seed_value: int = 40721, scenario_id: String = "settlement")
     for starting_id in starting:
         starting[starting_id] = roundf(float(starting[starting_id]) * start_scale)
     buildings[warehouse_index]["inventory"] = starting
+    for start_entry in _progression.scenario().get("start_buildings", []):
+        if start_entry is Dictionary and building_catalog.has(String(start_entry.get("type", ""))) and not String(start_entry.get("id", "")).is_empty():
+            buildings.append(_make_building(String(start_entry["id"]), String(start_entry["type"]), World.tile_to_angle(float(start_entry.get("tile", 12.0))), true))
     for index in range(STARTER_NAMES.size()):
         citizens.append(CitizenModel.create_citizen("citizen-%03d" % (index + 1), STARTER_NAMES[index], 19 + ((index * 7) % 31)))
     _routes.assign_districts(buildings)
@@ -210,6 +215,7 @@ func _make_building(building_id: String, building_type: String, angle: float, co
         "construction_days_remaining": construction_days,
         "operational": construction_days <= 0,
         "condition": 1.0,
+        "powered": completed and float(definition.get("energy_upkeep", 0.0)) > 0.0,
         "upgrade_level": 0,
         "manual_priority": 1.0,
         "last_bottleneck": "",
@@ -581,6 +587,7 @@ func advance_day() -> void:
     var rolled: String = _events.roll(world_seed, day, float(_progression.scenario().get("event_rate", 1.0)))
     if not rolled.is_empty():
         trigger_event(rolled)
+    var power_warnings := _run_power_day()
     var production_result: Dictionary = _production.run_day(buildings, citizens, _ledger, recipe_catalog, worker_priorities, _surface_deposits, _logistics, _events.output_modifiers())
     var produced_today: Dictionary = production_result.get("produced", {})
     var facility_output := _run_facility_day()
@@ -590,6 +597,8 @@ func advance_day() -> void:
     last_production = produced_today
     last_consumption = production_result.get("consumed", {})
     last_warnings = production_result.get("warnings", [])
+    last_warnings.append_array(power_warnings)
+    last_consumption["energy"] = float(last_consumption.get("energy", 0.0)) + last_power_draw
     last_logistics = _logistics.run_day(buildings, _ledger, day)
     for district_id in last_logistics.get("districts", {}):
         var district_report: Dictionary = last_logistics["districts"][district_id]
@@ -607,6 +616,8 @@ func advance_day() -> void:
         resource_service[district] = _services.daily_resource_service(_ledger, buildings, String(district), int(district_population[district]))
     var happiness_total := 0.0
     var service_ok := true
+    var exposure: float = _progression.atmosphere_exposure()
+    var exposed_count := 0
     for index in range(citizens.size()):
         var citizen: Dictionary = citizens[index]
         var district := String(citizen.get("district_id", ""))
@@ -620,11 +631,17 @@ func advance_day() -> void:
             coverage["education"] = minf(1.0, float(coverage.get("education", 0.0)) * 1.15)
         var updated := CitizenModel.update_daily(citizen, coverage, _governance.policies)
         updated["happiness"] = clampf(float(updated.get("happiness", 0.0)) + _budget.happiness_effect(), 0.0, 1.0)
+        if exposure > 0.0 and not is_shielded(home):
+            updated["happiness"] = clampf(float(updated["happiness"]) - float(_progression.exposure_effects.get("happiness_per_day", 0.12)) * exposure, 0.0, 1.0)
+            updated["health"] = clampf(float(updated.get("health", 1.0)) - float(_progression.exposure_effects.get("health_per_day", 0.015)) * exposure, 0.0, 1.0)
+            exposed_count += 1
         citizens[index] = updated
         happiness_total += float(updated.get("happiness", 0.0))
         if float(supplies.get("food", 0.0)) < 0.75 or float(supplies.get("water", 0.0)) < 0.75:
             service_ok = false
     var average_happiness := happiness_total / maxf(1.0, float(citizens.size()))
+    if exposed_count > 0:
+        last_warnings.append("%d of %d residents are exposed to the %s. Keep their homes under a powered shield." % [exposed_count, citizens.size(), _progression.atmosphere_label().to_lower()])
     var migration: Dictionary = _population.update_daily(citizens, buildings, average_happiness, service_ok, id_sequence + 1)
     if bool(migration.get("arrived", false)):
         id_sequence += 1
@@ -718,6 +735,8 @@ func get_building_report(building_id: String) -> Dictionary:
         production_status = "Under construction or needs repair"
     elif int(building.get("worker_slots", 0)) > 0 and int(building.get("workers", 0)) == 0:
         production_status = "No assigned workers"
+    elif float(definition.get("energy_upkeep", 0.0)) > 0.0 and not bool(building.get("powered", false)):
+        production_status = "No power: needs %d energy per day" % int(float(definition.get("energy_upkeep", 0.0)))
     elif not recipe.is_empty():
         for resource_id in recipe.get("inputs", {}):
             if _ledger.total(buildings, String(resource_id), district) <= 0.0:
@@ -735,7 +754,10 @@ func get_building_report(building_id: String) -> Dictionary:
         "underground_sector": _underground.sector_for_angle(float(building.get("angle", 0.0))) if String(building.get("type", "")) == "access_shaft" else -1,
         "underground_entrance": _underground.has_surface_entrance(_underground.sector_for_angle(float(building.get("angle", 0.0))), building_id) if String(building.get("type", "")) == "access_shaft" else false,
         "service_need": String(definition.get("service_need", "")), "district_id": district,
-        "angle": float(building.get("angle", 0.0))
+        "angle": float(building.get("angle", 0.0)),
+        "energy_upkeep": float(definition.get("energy_upkeep", 0.0)), "powered": bool(building.get("powered", false)),
+        "shield_radius_tiles": float(definition.get("shield_radius_tiles", 0.0)), "teleport_radius_tiles": float(definition.get("teleport_radius_tiles", 0.0)),
+        "forecast_days": int(definition.get("forecast_days", 0)), "haul_capacity_bonus": float(definition.get("haul_capacity_bonus", 0.0))
     }
 
 ## Haul capacity, speed, goods waiting and in transit, per district (read-only).
@@ -960,11 +982,20 @@ func _apply_meteor() -> String:
         return "Meteors burned up harmlessly."
     var rng := _event_rng(47)
     var hits := mini(2, candidates.size())
-    var damage := 0.25 * (1.0 - event_damage_reduction())
+    var warning := observatory_warning_reduction()
+    var base_damage := 0.25 * (1.0 - event_damage_reduction()) * (1.0 - warning)
+    var shielded_hits := 0
     for hit in range(hits):
         var pick := rng.randi() % candidates.size()
-        _damage_building(candidates[pick], damage)
+        var cover := shield_reduction(buildings[candidates[pick]])
+        if cover > 0.0:
+            shielded_hits += 1
+        _damage_building(candidates[pick], base_damage * (1.0 - cover))
         candidates.remove_at(pick)
+    if shielded_hits > 0:
+        return "A meteor shower struck; the shield dome absorbed most of the impact."
+    if warning > 0.0:
+        return "The observatory warned the crews in time; the meteor shower did less damage."
     if event_damage_reduction() > 0.0:
         return "A meteor shower hit the settlement; the shelters reduced the damage."
     return "A meteor shower damaged %d buildings. Storm shelters underground reduce this." % hits
@@ -1029,6 +1060,126 @@ func get_event_log() -> Array[Dictionary]:
         var definition: Dictionary = _events.definition(String(entry.get("id", "")))
         result.append({"day": int(entry.get("day", 0)), "id": String(entry.get("id", "")), "label": String(definition.get("label", entry.get("id", "")))})
     return result
+
+## ---------- Power, shields and the sky ----------
+
+## Services with an energy upkeep (shields, teleporter pads, shuttle bays) draw their power
+## before production so life support is served first. A service is powered only when its whole
+## daily upkeep is available. Returns warnings for services that went offline.
+func _run_power_day() -> Array[String]:
+    var warnings: Array[String] = []
+    last_power_draw = 0.0
+    for index in range(buildings.size()):
+        var building: Dictionary = buildings[index]
+        var definition: Dictionary = building_catalog.get(String(building.get("type", "")), {})
+        var upkeep := float(definition.get("energy_upkeep", 0.0))
+        if upkeep <= 0.0:
+            continue
+        var powered := false
+        var built: bool = bool(building.get("operational", false)) and int(building.get("construction_days_remaining", 0)) <= 0
+        if built:
+            var district := String(building.get("district_id", ""))
+            if _ledger.total(buildings, "energy", district) + 0.0001 >= upkeep:
+                var drawn: float = _ledger.withdraw(buildings, district, "energy", upkeep)
+                last_power_draw += drawn
+                powered = drawn + 0.0001 >= upkeep
+            if not powered:
+                warnings.append("%s is offline: not enough energy (needs %d per day)." % [String(building.get("label", "A service")), int(upkeep)])
+        building["powered"] = powered
+        buildings[index] = building
+    return warnings
+
+## Active shield domes that cover a building: definitions of staffed/powered shield generators in reach.
+func _covering_shields(building: Dictionary) -> Array[Dictionary]:
+    var result: Array[Dictionary] = []
+    if building.is_empty():
+        return result
+    var tile := World.angle_to_tile(float(building.get("angle", 0.0)))
+    for other in buildings:
+        var definition: Dictionary = building_catalog.get(String(other.get("type", "")), {})
+        var radius := float(definition.get("shield_radius_tiles", 0.0))
+        if radius <= 0.0 or not _logistics.service_active(other):
+            continue
+        if absf(World.angle_to_tile(float(other.get("angle", 0.0))) - tile) <= radius:
+            result.append(definition)
+    return result
+
+## True when a powered shield dome covers the building.
+func is_shielded(building: Dictionary) -> bool:
+    return not _covering_shields(building).is_empty()
+
+## Share of meteor damage the covering domes absorb (the strongest dome counts).
+func shield_reduction(building: Dictionary) -> float:
+    var best := 0.0
+    for definition in _covering_shields(building):
+        best = maxf(best, float(definition.get("shield_meteor_reduction", 0.0)))
+    return clampf(best, 0.0, 0.95)
+
+## Definitions of observatories that are built and staffed.
+func _active_observatories() -> Array[Dictionary]:
+    var result: Array[Dictionary] = []
+    for building in buildings:
+        var definition: Dictionary = building_catalog.get(String(building.get("type", "")), {})
+        if float(definition.get("forecast_days", 0.0)) > 0.0 and _logistics.service_active(building):
+            result.append(definition)
+    return result
+
+func observatory_forecast_days() -> int:
+    var best := 0
+    for definition in _active_observatories():
+        best = maxi(best, int(definition.get("forecast_days", 0)))
+    return best
+
+func observatory_warning_reduction() -> float:
+    var best := 0.0
+    for definition in _active_observatories():
+        best = maxf(best, float(definition.get("warning_damage_reduction", 0.0)))
+    return clampf(best, 0.0, 0.9)
+
+## Events the staffed observatories can see coming: [{day, in_days, id, label}]. Empty without one.
+func get_event_forecast() -> Array[Dictionary]:
+    var result: Array[Dictionary] = []
+    var rate := float(_progression.scenario().get("event_rate", 1.0))
+    for offset in range(1, observatory_forecast_days() + 1):
+        var event_id: String = _events.roll(world_seed, day + offset, rate)
+        if event_id.is_empty():
+            continue
+        result.append({"day": day + offset, "in_days": offset, "id": event_id, "label": String(_events.definition(event_id).get("label", event_id))})
+    return result
+
+## Where staffed observatories can see: [{building_id, tile, radius_tiles}].
+## Hook for later threats: nothing can be detected yet, because no enemies exist.
+func get_detection_coverage() -> Array[Dictionary]:
+    var result: Array[Dictionary] = []
+    for building in buildings:
+        var definition: Dictionary = building_catalog.get(String(building.get("type", "")), {})
+        var radius := float(definition.get("detection_radius_tiles", 0.0))
+        if radius > 0.0 and _logistics.service_active(building):
+            result.append({"building_id": String(building.get("id", "")), "tile": World.angle_to_tile(float(building.get("angle", 0.0))), "radius_tiles": radius})
+    return result
+
+func get_detected_threats() -> Array[Dictionary]:
+    return []
+
+## Atmosphere of the scenario and how many residents live outside a powered shield.
+func get_atmosphere_report() -> Dictionary:
+    var exposure: float = _progression.atmosphere_exposure()
+    var exposed := 0
+    if exposure > 0.0:
+        for citizen in citizens:
+            if not is_shielded(_find_building(String(citizen.get("home_id", "")))):
+                exposed += 1
+    var shields_total := 0
+    var shields_active := 0
+    for building in buildings:
+        var definition: Dictionary = building_catalog.get(String(building.get("type", "")), {})
+        if float(definition.get("shield_radius_tiles", 0.0)) <= 0.0 or int(building.get("construction_days_remaining", 0)) > 0:
+            continue
+        shields_total += 1
+        if _logistics.service_active(building):
+            shields_active += 1
+    return {"id": _progression.atmosphere_id(), "label": _progression.atmosphere_label(), "exposure": exposure,
+        "residents": citizens.size(), "exposed": exposed, "shields_active": shields_active, "shields_total": shields_total}
 
 ## ---------- Progression ----------
 
@@ -1279,6 +1430,7 @@ func restore_snapshot(snapshot: Dictionary) -> bool:
                         restored_outbox[String(outbox_resource)] = outbox_amount
             restored["outbox"] = restored_outbox
             restored["condition"] = clampf(float(restored.get("condition", 1.0)), 0.0, 1.0)
+            restored["powered"] = bool(restored.get("powered", false))
             restored["operational"] = bool(restored.get("operational", true))
             buildings.append(restored)
     if version == 1 and buildings.size() > 0:

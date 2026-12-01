@@ -17,7 +17,8 @@ const HEIGHT_TILES: Dictionary = {
     "woodcutter": 4, "quarry": 4, "ore_mine": 4, "sawmill": 4, "smelter": 4,
     "workshop": 4, "clinic": 4, "sanitation": 4, "security_post": 4, "school": 4,
     "park": 4, "community_center": 4, "research_lab": 4, "market": 4,
-    "medicine_lab": 4, "civic_hall": 4, "access_shaft": 4, "wind_turbine": 4, "fire_station": 4
+    "medicine_lab": 4, "civic_hall": 4, "access_shaft": 4, "wind_turbine": 4, "fire_station": 4,
+    "shield_generator": 4, "observatory": 4, "teleporter": 4, "shuttle_bay": 4
 }
 
 const WALL := Color(0.76, 0.8, 0.86)
@@ -83,6 +84,10 @@ static func paint(p, building_type: String, state: Dictionary) -> void:
         "access_shaft": _shaft(p, state, width)
         "wind_turbine": _wind_turbine(p, state, width)
         "fire_station": _fire_station(p, state, width)
+        "shield_generator": _shield_generator(p, state, width)
+        "observatory": _observatory(p, state, width)
+        "teleporter": _teleporter(p, state, width)
+        "shuttle_bay": _shuttle_bay(p, state, width)
         _:
             p.rect(0.0, 0.0, width, 24.0, WALL)
     _tile_grid(p, width, full_height)
@@ -94,6 +99,11 @@ static func paint(p, building_type: String, state: Dictionary) -> void:
 
 static func _working(state: Dictionary) -> bool:
     return int(state.get("slots", 0)) <= 0 or int(state.get("workers", 0)) > 0
+
+
+## False only for services that need power and did not get it today.
+static func _powered(state: Dictionary) -> bool:
+    return not bool(state.get("needs_power", false)) or bool(state.get("powered", false))
 
 
 static func _slab(p, width: float, height: float = 2.0) -> void:
@@ -640,6 +650,125 @@ static func _fire_station(p, state: Dictionary, width: float) -> void:
     p.rect(22.0, 33.0, 4.0, 4.0, ALERT if flash else ALERT.darkened(0.5))
     if flash:
         p.light(19.0, 30.0, 10.0, 10.0, Color(ALERT.r, ALERT.g, ALERT.b, 0.6))
+
+
+static func _shield_generator(p, state: Dictionary, width: float) -> void:
+    var on := _powered(state)
+    var time_value := float(state.get("time", 0.0))
+    _shell(p, "stone", Color(0.2, 0.26, 0.36), STEEL_DARK, 233, width)
+    var glow: Color = Color(0.4, 0.88, 1.0) if on else Color(0.27, 0.32, 0.4)
+    # Side capacitor banks whose charge bars follow the power state.
+    for bank in range(2):
+        var left := 4.0 if bank == 0 else width - 14.0
+        p.rect(left, 6.0, 10.0, 17.0, FRAME)
+        p.rect(left + 1.0, 7.0, 8.0, 15.0, Color(0.08, 0.11, 0.18))
+        for bar in range(3):
+            var level := 0.55 + 0.45 * sin(time_value * 2.0 + float(bar) + float(bank)) if on else 0.0
+            p.rect(left + 2.0, 9.0 + float(bar) * 4.5, 6.0 * clampf(level, 0.1 if on else 0.0, 1.0), 2.5, glow)
+    # Emitter pylon with coil rings and a floating crystal.
+    p.rect(21.0, 6.0, 6.0, 28.0, FRAME)
+    p.rect(22.0, 7.0, 4.0, 26.0, Color(0.08, 0.11, 0.2))
+    for ring in range(4):
+        var y := 9.0 + float(ring) * 6.5
+        var pulse := 0.5 + 0.5 * sin(time_value * 3.2 - float(ring) * 0.9) if on else 0.0
+        p.rect(17.0, y, 14.0, 3.0, STEEL)
+        p.rect(18.0, y + 1.0, 12.0, 1.0, glow.lerp(Color(1.0, 1.0, 1.0), pulse * 0.6))
+    var lift := floorf(sin(time_value * 2.0) * 1.0) if on else 0.0
+    p.poly([Vector2(24.0, 43.0 + lift), Vector2(28.0, 38.5 + lift), Vector2(24.0, 34.0 + lift), Vector2(20.0, 38.5 + lift)], glow)
+    p.poly([Vector2(24.0, 43.0 + lift), Vector2(26.0, 38.5 + lift), Vector2(24.0, 34.0 + lift)], glow.lightened(0.35))
+    if on:
+        p.light(18.0, 33.0, 12.0, 11.0, Color(glow.r, glow.g, glow.b, 0.7))
+        if int(time_value * 7.0) % 3 == 0:
+            p.line(Vector2(20.0, 38.0), Vector2(13.0, 21.0), 1.0, Color(0.85, 0.97, 1.0, 0.85))
+            p.line(Vector2(28.0, 38.0), Vector2(35.0, 21.0), 1.0, Color(0.85, 0.97, 1.0, 0.85))
+    var led: Color = GOOD if on else ALERT
+    p.rect(width - 8.0, 3.0, 3.0, 3.0, led)
+    p.light(width - 9.0, 2.0, 5.0, 5.0, Color(led.r, led.g, led.b, 0.7))
+
+
+static func _observatory(p, state: Dictionary, width: float) -> void:
+    var working := _working(state)
+    var time_value := float(state.get("time", 0.0))
+    _shell(p, "stone", Color(0.56, 0.62, 0.72), STEEL_DARK, 241, width)
+    # Star-chart monitor and entrance on the lower floor.
+    p.rect(5.0, 7.0, 18.0, 13.0, FRAME)
+    p.rect(6.0, 8.0, 16.0, 11.0, Color(0.05, 0.08, 0.2))
+    for star in range(7):
+        var twinkle := 0.5 + 0.5 * sin(time_value * 2.0 + float(star) * 1.7)
+        p.rect(7.0 + _hash(star + 40) * 13.0, 9.0 + _hash(star + 60) * 8.0, 1.0, 1.0, Color(1.0, 1.0, 0.9, 0.4 + 0.6 * twinkle))
+    p.light(6.0, 8.0, 16.0, 11.0, Color(0.5, 0.65, 1.0, 0.2))
+    _door(p, 31.0, 10.0, 14.0, Color(0.55, 0.75, 0.85))
+    # Rotating dome with a slit and a swinging telescope.
+    var dome: Array = []
+    for step in range(13):
+        var angle := PI * float(step) / 12.0
+        dome.append(Vector2(24.0 + cos(angle) * 15.0, 29.0 + sin(angle) * 15.0))
+    p.rect(8.0, 26.0, 32.0, 3.0, TRIM)
+    p.poly(dome, Color(0.84, 0.88, 0.94))
+    p.poly([Vector2(24.0 + 15.0 * cos(0.55), 29.0 + 15.0 * sin(0.55)), Vector2(24.0 + 15.0 * cos(0.0), 29.0), Vector2(24.0, 29.0), Vector2(24.0, 44.0)], Color(0.0, 0.0, 0.0, 0.1))
+    p.rect(22.0, 29.0, 4.0, 15.0, Color(0.05, 0.08, 0.18))
+    var aim := 1.57 + (sin(time_value * 0.5) * 0.3 if working else 0.0)
+    p.line(Vector2(24.0, 30.0), Vector2(24.0 + cos(aim) * 11.0, 30.0 + sin(aim) * 11.0), 3.0, STEEL)
+    p.rect(24.0 + cos(aim) * 11.0 - 1.5, 30.0 + sin(aim) * 11.0 - 1.5, 3.0, 3.0, Color(0.6, 0.85, 1.0))
+    if working:
+        p.light(22.0, 30.0, 4.0, 12.0, Color(0.5, 0.75, 1.0, 0.45))
+
+
+static func _teleporter(p, state: Dictionary, width: float) -> void:
+    var on := _powered(state)
+    var time_value := float(state.get("time", 0.0))
+    _shell(p, "stone", Color(0.23, 0.2, 0.36), Color(0.4, 0.34, 0.6), 251, width)
+    p.rect(6.0, 6.0, 36.0, 36.0, FRAME)
+    p.rect(7.0, 7.0, 34.0, 34.0, Color(0.07, 0.06, 0.15))
+    var glow: Color = Color(0.78, 0.5, 1.0) if on else Color(0.3, 0.3, 0.38)
+    # Pylons on both sides with beacon tips.
+    for side in range(2):
+        var left := 8.0 if side == 0 else 36.0
+        p.rect(left, 8.0, 4.0, 30.0, STEEL_DARK)
+        p.rect(left + 1.0, 36.0, 2.0, 3.0, glow)
+    # Pad: a flat ring seen from the side.
+    p.rect(11.0, 8.0, 26.0, 3.0, STEEL)
+    var ring: Array = []
+    var inner: Array = []
+    for step in range(20):
+        var angle := TAU * float(step) / 20.0
+        ring.append(Vector2(24.0 + cos(angle) * 12.0, 13.0 + sin(angle) * 3.0))
+        inner.append(Vector2(24.0 + cos(angle) * 8.0, 13.0 + sin(angle) * 2.0))
+    p.poly(ring, glow.darkened(0.2))
+    p.poly(inner, glow.lightened(0.15) if on else glow)
+    if on:
+        var pulse := 0.5 + 0.5 * sin(time_value * 3.0)
+        p.rect(16.0, 13.0, 16.0, 26.0, Color(glow.r, glow.g, glow.b, 0.16 + 0.1 * pulse))
+        for mote in range(6):
+            var phase := fposmod(time_value * 0.8 + float(mote) * 0.17, 1.0)
+            p.rect(17.0 + _hash(mote + 70) * 13.0, 14.0 + phase * 24.0, 2.0, 2.0, Color(1.0, 0.9, 1.0, 1.0 - phase))
+        p.light(14.0, 12.0, 20.0, 26.0, Color(glow.r, glow.g, glow.b, 0.5))
+
+
+static func _shuttle_bay(p, state: Dictionary, width: float) -> void:
+    var flying := _working(state) and _powered(state)
+    var time_value := float(state.get("time", 0.0))
+    _shell(p, "stone", Color(0.42, 0.47, 0.57), STEEL_DARK, 261, width)
+    # Open hangar with a shuttle that hovers while the bay is crewed and powered.
+    p.rect(4.0, 5.0, 40.0, 26.0, FRAME)
+    p.rect(5.0, 6.0, 38.0, 24.0, Color(0.1, 0.13, 0.2))
+    p.rect(5.0, 6.0, 38.0, 2.0, Color(0.28, 0.32, 0.4))
+    var bob := floorf(sin(time_value * 2.4) * 1.0) if flying else 0.0
+    var base := 9.0 + bob
+    p.poly([Vector2(37.0, base + 5.0), Vector2(31.0, base + 9.0), Vector2(14.0, base + 9.0), Vector2(10.0, base + 5.0), Vector2(14.0, base + 1.0), Vector2(31.0, base + 1.0)], Color(0.9, 0.92, 0.96))
+    p.rect(14.0, base + 1.0, 17.0, 2.0, Color(0.7, 0.74, 0.82))
+    p.rect(30.0, base + 4.0, 5.0, 3.0, GLASS)
+    p.poly([Vector2(14.0, base + 8.0), Vector2(8.0, base + 15.0), Vector2(20.0, base + 9.0)], ALERT)
+    if flying:
+        var flame := 2.0 + floorf(_hash(int(time_value * 12.0)) * 3.0)
+        p.rect(10.0 - flame, base + 4.0, flame, 2.0, Color(1.0, 0.7, 0.25))
+        p.light(5.0, base + 2.0, 6.0, 5.0, Color(1.0, 0.6, 0.2, 0.55))
+    _stripes(p, 4.0, 32.0, 40.0, 2.0, 3.0)
+    var beacon := flying and int(time_value * 2.0) % 2 == 0
+    p.rect(21.0, 36.0, 6.0, 5.0, FRAME)
+    p.rect(22.0, 37.0, 4.0, 3.0, ALERT if beacon else ALERT.darkened(0.55))
+    if beacon:
+        p.light(19.0, 35.0, 10.0, 8.0, Color(ALERT.r, ALERT.g, ALERT.b, 0.6))
 
 
 static func _school(p, state: Dictionary, width: float) -> void:

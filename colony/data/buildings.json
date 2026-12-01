@@ -463,6 +463,90 @@
       "storage_capacity": 45,
       "requires_tech": "emergency_services",
       "accepts_inventory": false
+    },
+    "shield_generator": {
+      "label": "Shield Generator",
+      "category": "defense",
+      "summary": "Projects an energy dome over a wide area. Uses power every day. Blocks most meteor damage and keeps residents safe where the air cannot be breathed.",
+      "width_tiles": 4,
+      "height_tiles": 4,
+      "supports_stacking": true,
+      "worker_slots": 0,
+      "energy_upkeep": 8,
+      "shield_radius_tiles": 24,
+      "shield_meteor_reduction": 0.8,
+      "cost": {
+        "metal": 30,
+        "stone": 16,
+        "credits": 60
+      },
+      "construction_days": 4,
+      "storage_capacity": 0,
+      "requires_tech": "field_projection",
+      "accepts_inventory": false
+    },
+    "observatory": {
+      "label": "Observatory",
+      "category": "research",
+      "summary": "Scans the sky. While staffed it forecasts coming events, gives early warning that softens meteor damage, and adds a little knowledge.",
+      "width_tiles": 4,
+      "height_tiles": 4,
+      "supports_stacking": true,
+      "worker_slots": 2,
+      "recipe_id": "stargazing",
+      "forecast_days": 4,
+      "warning_damage_reduction": 0.4,
+      "detection_radius_tiles": 60,
+      "cost": {
+        "metal": 16,
+        "timber": 14,
+        "credits": 40
+      },
+      "construction_days": 3,
+      "storage_capacity": 60,
+      "requires_tech": "sky_survey",
+      "accepts_inventory": true
+    },
+    "teleporter": {
+      "label": "Teleporter Pad",
+      "category": "logistics",
+      "summary": "Linked pads move goods instantly. With two powered pads, cargo between buildings near any two pads arrives the same day. Uses power every day.",
+      "width_tiles": 4,
+      "height_tiles": 4,
+      "supports_stacking": true,
+      "worker_slots": 0,
+      "energy_upkeep": 6,
+      "teleport_radius_tiles": 10,
+      "cost": {
+        "metal": 28,
+        "stone": 8,
+        "credits": 70
+      },
+      "construction_days": 4,
+      "storage_capacity": 0,
+      "requires_tech": "matter_relay",
+      "accepts_inventory": false
+    },
+    "shuttle_bay": {
+      "label": "Shuttle Bay",
+      "category": "logistics",
+      "summary": "Cargo shuttles fly goods across the district. Staffed and powered, each bay (up to 2) adds haul capacity and speed. Surface freight only; orbital flight comes later.",
+      "width_tiles": 4,
+      "height_tiles": 4,
+      "supports_stacking": true,
+      "worker_slots": 2,
+      "energy_upkeep": 4,
+      "haul_capacity_bonus": 90,
+      "haul_speed_bonus": 0.5,
+      "cost": {
+        "metal": 24,
+        "timber": 12,
+        "credits": 50
+      },
+      "construction_days": 3,
+      "storage_capacity": 0,
+      "requires_tech": "shuttle_craft",
+      "accepts_inventory": false
     }
   }
 }

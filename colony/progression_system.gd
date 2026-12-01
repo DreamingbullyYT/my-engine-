@@ -8,6 +8,8 @@ class_name CityProgressionSystem
 var eras: Array = []
 var objectives: Array = []
 var scenarios: Dictionary = {}
+var atmospheres: Dictionary = {}
+var exposure_effects: Dictionary = {}
 var era_id := "landing"
 var completed_objectives: Array[String] = []
 var lifetime_produced: Dictionary = {}
@@ -20,6 +22,8 @@ func configure(data: Dictionary) -> void:
     eras = data.get("eras", [])
     objectives = data.get("objectives", [])
     scenarios = data.get("scenarios", {})
+    atmospheres = data.get("atmospheres", {})
+    exposure_effects = data.get("exposure_effects", {})
 
 
 func reset(new_scenario_id: String = "settlement") -> void:
@@ -33,6 +37,21 @@ func reset(new_scenario_id: String = "settlement") -> void:
 
 func scenario() -> Dictionary:
     return scenarios.get(scenario_id, {})
+
+
+## Atmosphere id of the active scenario ("breathable" unless the scenario says otherwise).
+func atmosphere_id() -> String:
+    var id := String(scenario().get("atmosphere", "breathable"))
+    return id if atmospheres.has(id) else "breathable"
+
+
+func atmosphere_label() -> String:
+    return String(atmospheres.get(atmosphere_id(), {}).get("label", atmosphere_id()))
+
+
+## 0 = safe to live outside, 1 = unprotected residents suffer the full daily effects.
+func atmosphere_exposure() -> float:
+    return clampf(float(atmospheres.get(atmosphere_id(), {}).get("exposure", 0.0)), 0.0, 1.0)
 
 
 func record_production(produced: Dictionary) -> void:

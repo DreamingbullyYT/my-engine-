@@ -370,3 +370,14 @@ Status: ACCEPTED — 2026-11-30.
 - Interfața jocului nu folosește ferestre popup (drop-down, meniuri): pe telefon un popup ia focusul ferestrei, pauzează jocul și reconstruiește panoul în timp ce popup-ul se deschide, ceea ce a produs un crash. Listele de alegere sunt butoane în panou.
 - Derularea cu degetul pornește de pe butoane/carduri (SwipeScroll); un gest de derulare nu mai e tratat ca apăsare.
 
+
+
+## D-032 — Servicii SF: scut, observator, teleportor, navetă
+Status: ACCEPTED — 2026-12-01 (cerere explicită: teleportoare, observatoare, navete, scuturi peste oraș pentru o planetă fără aer respirabil; „lasă portița" pentru inamici).
+- Patru clădiri 4×4 stivuibile, cu nume și artă proprii (D-014): Shield Generator, Observatory, Teleporter Pad, Shuttle Bay. Fiecare cere o tehnologie nouă (Field Projection, Sky Survey, Matter Relay, Shuttle Craft).
+- Consumul de energie e o regulă comună a coloniei: o clădire cu `energy_upkeep` ia energia zilnică din districtul ei ÎNAINTE de producție (suportul vital are prioritate) și e alimentată doar dacă primește tot necesarul. Starea `powered` se salvează în clădire (schema rămâne 7). Randarea doar o citește.
+- Atmosfera e o proprietate a scenariului (`breathable` / `thin` / `none`, tabel în `progression.json`). Rezidenții a căror casă nu e acoperită de un scut alimentat suferă zilnic pierdere de fericire și sănătate, proporțional cu expunerea. Scenariul nou „Airless Frontier" pornește cu un scut deja construit.
+- Scutul acoperă după distanță în plăci (rază 24), reduce cu 80% daunele meteoriților și nu are nevoie de personal. Scutul oprit (fără energie sau stricat) nu protejează.
+- Observatorul cu personal arată evenimentele următoarelor 4 zile (aceeași formulă deterministă ca evenimentele reale), dă avertizare timpurie (−40% daune de meteoriți) și publică o rază de detecție. **Portița pentru inamici:** `get_detection_coverage()` și `get_detected_threats()` există, dar nu există inamici, deci lista e goală; nimic nu e simulat în plus.
+- Teleportorul: cu cel puțin două plăci alimentate, marfa dintre două clădiri aflate fiecare în raza (10 plăci) a câte unei plăci diferite ajunge în aceeași zi. Nava (Shuttle Bay, cu personal și alimentată, maxim 2) adaugă +90 capacitate de transport și +50% viteză. Este transport de SUPRAFAȚĂ; zborul orbital rămâne amânat (D-024).
+- Limite recunoscute: valorile (costuri, upkeep, raze, penalizări de expunere) nu au fost jucate; scutul nu apără de incendii; teleportul nu mută cetățeni; nu există validare pe telefon. City Completion Gate rămâne DESCHIS; spațiul rămâne amânat (D-024).

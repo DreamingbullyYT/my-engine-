@@ -14,6 +14,7 @@ var instant_groups: Array = ["utilities", "economy", "research"]
 var speed_tiles_per_day := 16.0
 var path_speed_bonus := 0.25
 var max_path_bonus_count := 4
+var max_shuttle_bonus_count := 2
 var haul_capacity_base := 40.0
 var haul_capacity_per_warehouse := 40.0
 var haul_capacity_per_path := 12.0
@@ -22,6 +23,7 @@ var outbox_capacity := 80.0
 var shipments: Array[Dictionary] = []
 var next_shipment := 1
 var _resource_groups: Dictionary = {}
+var _catalog: Dictionary = {}
 var last_report: Dictionary = {}
 
 
@@ -30,6 +32,7 @@ func configure(config: Dictionary, resource_catalog: Dictionary) -> void:
     speed_tiles_per_day = maxf(1.0, float(config.get("speed_tiles_per_day", speed_tiles_per_day)))
     path_speed_bonus = maxf(0.0, float(config.get("path_speed_bonus", path_speed_bonus)))
     max_path_bonus_count = maxi(0, int(config.get("max_path_bonus_count", max_path_bonus_count)))
+    max_shuttle_bonus_count = maxi(0, int(config.get("max_shuttle_bonus_count", max_shuttle_bonus_count)))
     haul_capacity_base = maxf(0.0, float(config.get("haul_capacity_base", haul_capacity_base)))
     haul_capacity_per_warehouse = maxf(0.0, float(config.get("haul_capacity_per_warehouse", haul_capacity_per_warehouse)))
     haul_capacity_per_path = maxf(0.0, float(config.get("haul_capacity_per_path", haul_capacity_per_path)))
@@ -37,6 +40,23 @@ func configure(config: Dictionary, resource_catalog: Dictionary) -> void:
     _resource_groups.clear()
     for resource_id in resource_catalog:
         _resource_groups[String(resource_id)] = String(resource_catalog[resource_id].get("group", ""))
+
+
+## Building definitions (buildings.json). Shuttle bays and teleporter pads read their numbers from here.
+func set_building_catalog(catalog: Dictionary) -> void:
+    _catalog = catalog
+
+
+## True when a service building is built, staffed (if it has slots) and powered (if it needs power).
+func service_active(building: Dictionary) -> bool:
+    if not bool(building.get("operational", true)) or int(building.get("construction_days_remaining", 0)) > 0:
+        return false
+    if int(building.get("worker_slots", 0)) > 0 and int(building.get("workers", 0)) <= 0:
+        return false
+    var definition: Dictionary = _catalog.get(String(building.get("type", "")), {})
+    if float(definition.get("energy_upkeep", 0.0)) > 0.0 and not bool(building.get("powered", false)):
+        return false
+    return true
 
 
 func reset() -> void:
@@ -71,6 +91,14 @@ func haul_capacity(buildings: Array, district_id: String) -> float:
             result += haul_capacity_per_warehouse
         elif String(building.get("type", "")) == "path":
             result += haul_capacity_per_path
+    var bays := 0
+    for building in buildings:
+        if String(building.get("district_id", "")) != district_id or bays >= max_shuttle_bonus_count:
+            continue
+        var bonus := float(_catalog.get(String(building.get("type", "")), {}).get("haul_capacity_bonus", 0.0))
+        if bonus > 0.0 and service_active(building):
+            result += bonus
+            bays += 1
     return result
 
 
@@ -79,7 +107,39 @@ func travel_speed(buildings: Array, district_id: String) -> float:
     for building in buildings:
         if String(building.get("district_id", "")) == district_id and String(building.get("type", "")) == "path" and bool(building.get("operational", true)):
             paths += 1
-    return speed_tiles_per_day * (1.0 + path_speed_bonus * float(mini(paths, max_path_bonus_count)))
+    var multiplier := 1.0 + path_speed_bonus * float(mini(paths, max_path_bonus_count))
+    var bays := 0
+    for building in buildings:
+        if String(building.get("district_id", "")) != district_id or bays >= max_shuttle_bonus_count:
+            continue
+        var bonus := float(_catalog.get(String(building.get("type", "")), {}).get("haul_speed_bonus", 0.0))
+        if bonus > 0.0 and service_active(building):
+            multiplier += bonus
+            bays += 1
+    return speed_tiles_per_day * multiplier
+
+
+## Powered, working teleporter pads of a district: [{tile, radius}].
+func teleporter_pads(buildings: Array, district_id: String) -> Array[Dictionary]:
+    var pads: Array[Dictionary] = []
+    for building in buildings:
+        if String(building.get("district_id", "")) != district_id:
+            continue
+        var radius := float(_catalog.get(String(building.get("type", "")), {}).get("teleport_radius_tiles", 0.0))
+        if radius > 0.0 and service_active(building):
+            pads.append({"tile": World.angle_to_tile(float(building.get("angle", 0.0))), "radius": radius})
+    return pads
+
+
+## Cargo is teleported when two different pads exist and one reaches the source, the other the destination.
+func is_teleported(pads: Array[Dictionary], source_tile: float, dest_tile: float) -> bool:
+    for first in range(pads.size()):
+        if absf(float(pads[first]["tile"]) - source_tile) > float(pads[first]["radius"]):
+            continue
+        for second in range(pads.size()):
+            if second != first and absf(float(pads[second]["tile"]) - dest_tile) <= float(pads[second]["radius"]):
+                return true
+    return false
 
 
 func travel_days(distance_tiles: float, speed: float) -> int:
@@ -112,7 +172,7 @@ func outbox_total(buildings: Array, resource_id: String = "", district_id: Strin
 
 ## One logistics day: deliver arrivals, then dispatch outboxes within haul capacity.
 func run_day(buildings: Array, ledger, day: int) -> Dictionary:
-    var report := {"delivered": 0.0, "dispatched": 0.0, "backlog": 0.0, "districts": {}}
+    var report := {"delivered": 0.0, "dispatched": 0.0, "backlog": 0.0, "teleported": 0.0, "districts": {}}
     _deliver_arrivals(buildings, ledger, day, report)
     var district_ids: Array[String] = []
     for building in buildings:
@@ -209,6 +269,8 @@ func _dispatch_district(buildings: Array, district_id: String, day: int, report:
     var capacity_total := haul_capacity(buildings, district_id)
     var capacity_left := capacity_total
     var speed := travel_speed(buildings, district_id)
+    var pads := teleporter_pads(buildings, district_id)
+    var teleported := 0.0
     var dispatched := 0.0
     var reserved: Dictionary = {}
     for shipment in shipments:
@@ -249,8 +311,12 @@ func _dispatch_district(buildings: Array, district_id: String, day: int, report:
             if cargo <= 0.0001:
                 reserved[String(dest.get("id", ""))] = _room(dest)
                 continue
-            var distance := absf(World.angle_to_tile(float(source.get("angle", 0.0))) - World.angle_to_tile(float(dest.get("angle", 0.0))))
-            var days := travel_days(distance, speed)
+            var source_tile := World.angle_to_tile(float(source.get("angle", 0.0)))
+            var dest_tile := World.angle_to_tile(float(dest.get("angle", 0.0)))
+            var days := travel_days(absf(source_tile - dest_tile), speed)
+            if days > 0 and pads.size() >= 2 and is_teleported(pads, source_tile, dest_tile):
+                days = 0
+                teleported += cargo
             amount -= cargo
             capacity_left -= cargo
             dispatched += cargo
@@ -275,9 +341,10 @@ func _dispatch_district(buildings: Array, district_id: String, day: int, report:
                 waiting_capacity += amount
         source["outbox"] = outbox
     report["dispatched"] = float(report["dispatched"]) + dispatched
+    report["teleported"] = float(report["teleported"]) + teleported
     report["backlog"] = float(report["backlog"]) + waiting_capacity + waiting_storage
     report["districts"][district_id] = {
-        "capacity": capacity_total, "used": dispatched, "speed": speed,
+        "capacity": capacity_total, "used": dispatched, "speed": speed, "teleported": teleported,
         "waiting_for_capacity": waiting_capacity, "waiting_for_storage": waiting_storage,
         "utilization": dispatched / maxf(1.0, capacity_total)
     }

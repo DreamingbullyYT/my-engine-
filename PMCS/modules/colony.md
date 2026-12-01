@@ -109,3 +109,11 @@ The historical implementation description above records the pre-D-026 prototype.
 - Daily order: construction/condition → event roll → production (with event modifiers) → facility output → logistics → citizens → research → event expiry → progression evaluation.
 - Tests: `progression_smoke`, `events_smoke`, `underground_facilities_smoke`, `goals_ui_smoke`.
 
+
+
+### Sci-fi services (D-032, 2026-12-01; CI pending)
+- Data: `buildings.json` (shield_generator, observatory, teleporter, shuttle_bay), `technology.json` (Field Projection, Sky Survey, Shuttle Craft, Matter Relay), `recipes.json` (stargazing), `progression.json` (atmospheres, exposure effects, four goals, scenario `airless` with `start_buildings`).
+- Simulation API: `is_shielded`, `shield_reduction`, `observatory_forecast_days`, `observatory_warning_reduction`, `get_event_forecast`, `get_detection_coverage`, `get_detected_threats`, `get_atmosphere_report`; `last_power_draw`; building reports carry `energy_upkeep`, `powered`, radii, `forecast_days`, `haul_capacity_bonus`.
+- Daily order now: construction/condition → event roll → **power day** → production → facility output → logistics (shuttles, teleporters) → budget → citizens (atmosphere exposure) → research → event expiry → progression.
+- `logistics_system.gd`: `set_building_catalog`, `service_active`, `teleporter_pads`, `is_teleported`; `max_shuttle_bonus_count` in `logistics.json`.
+- Test: `tests/scifi_smoke.gd`.

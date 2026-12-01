@@ -146,6 +146,46 @@
       "reward": {
         "credits": 80
       }
+    },
+    {
+      "id": "sky_watch",
+      "label": "Build an observatory",
+      "kind": "building_count",
+      "building": "observatory",
+      "min": 1,
+      "reward": {
+        "credits": 50
+      }
+    },
+    {
+      "id": "dome_up",
+      "label": "Build a shield generator",
+      "kind": "building_count",
+      "building": "shield_generator",
+      "min": 1,
+      "reward": {
+        "credits": 50
+      }
+    },
+    {
+      "id": "shuttle_service",
+      "label": "Build a shuttle bay",
+      "kind": "building_count",
+      "building": "shuttle_bay",
+      "min": 1,
+      "reward": {
+        "credits": 50
+      }
+    },
+    {
+      "id": "linked_city",
+      "label": "Build 2 teleporter pads",
+      "kind": "building_count",
+      "building": "teleporter",
+      "min": 2,
+      "reward": {
+        "credits": 70
+      }
     }
   ],
   "scenarios": {
@@ -181,6 +221,43 @@
         "happiness": 0.65,
         "by_day": 80
       }
+    },
+    "airless": {
+      "label": "Airless Frontier",
+      "summary": "No breathable air. Homes outside a powered shield dome expose residents. Reach 24 residents with 55% happiness by day 70.",
+      "resource_scale": 1.1,
+      "event_rate": 1.0,
+      "atmosphere": "none",
+      "start_buildings": [
+        {
+          "id": "shield-1",
+          "type": "shield_generator",
+          "tile": 12
+        }
+      ],
+      "goal": {
+        "population": 24,
+        "happiness": 0.55,
+        "by_day": 70
+      }
     }
+  },
+  "atmospheres": {
+    "breathable": {
+      "label": "Breathable air",
+      "exposure": 0.0
+    },
+    "thin": {
+      "label": "Thin air",
+      "exposure": 0.5
+    },
+    "none": {
+      "label": "No atmosphere",
+      "exposure": 1.0
+    }
+  },
+  "exposure_effects": {
+    "happiness_per_day": 0.12,
+    "health_per_day": 0.015
   }
 }

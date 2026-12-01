@@ -3,6 +3,7 @@
   "speed_tiles_per_day": 16.0,
   "path_speed_bonus": 0.25,
   "max_path_bonus_count": 4,
+  "max_shuttle_bonus_count": 2,
   "haul_capacity_base": 40.0,
   "haul_capacity_per_warehouse": 40.0,
   "haul_capacity_per_path": 12.0,

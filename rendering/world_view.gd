@@ -560,6 +560,7 @@ func _draw() -> void:
     _painter.time = _time
     _draw_underground()
     _draw_buildings()
+    _draw_shields()
     _walkers.draw(_painter, _place_walker, range_arc.x, range_arc.y, _selected_citizen)
     _painter.alpha = 1.0
     _draw_ghost()
@@ -599,6 +600,36 @@ func _draw_buildings() -> void:
         _painter.v_drop = 0.0
 
 
+## A translucent dome over every powered shield generator, as wide as its protection radius.
+func _draw_shields() -> void:
+    var range_arc := _visible_arc_range()
+    for building in _buildings:
+        var definition: Dictionary = _catalog.get(String(building.get("type", "")), {})
+        var radius_tiles := float(definition.get("shield_radius_tiles", 0.0))
+        if radius_tiles <= 0.0 or not bool(building.get("operational", false)) or not bool(building.get("powered", false)):
+            continue
+        if int(building.get("construction_days_remaining", 0)) > 0:
+            continue
+        var radius := radius_tiles * World.TILE_ARC_LENGTH
+        var center := _arc_of(float(building.get("angle", World.CITY_CENTER_ANGLE)))
+        if center + radius < range_arc.x or center - radius > range_arc.y:
+            continue
+        _place(center, 0.0)
+        _painter.v_drop = 0.0
+        _painter.alpha = 1.0
+        var segments := 28
+        var dome_height := radius * 0.62
+        var points: Array = []
+        for step in range(segments + 1):
+            var angle := PI * float(step) / float(segments)
+            points.append(Vector2(cos(angle) * radius, sin(angle) * dome_height))
+        _painter.poly(points, Color(0.45, 0.85, 1.0, 0.07))
+        var sweep := int(fposmod(_time * 0.2, 1.0) * float(segments))
+        for step in range(segments):
+            var near := absi(step - sweep) <= 1
+            _painter.line(points[step], points[step + 1], 2.2 if near else 1.4, Color(0.7, 0.95, 1.0, 0.8 if near else 0.4))
+
+
 func _art_state(building: Dictionary, width: float) -> Dictionary:
     var state := {
         "width": width,
@@ -609,7 +640,9 @@ func _art_state(building: Dictionary, width: float) -> Dictionary:
         "seed": absi(String(building.get("id", "")).hash()) % 1000,
         "condition": float(building.get("condition", 1.0)),
         "upgrade": int(building.get("upgrade_level", 0)),
-        "open": bool(building.get("operational", true))
+        "open": bool(building.get("operational", true)),
+        "powered": bool(building.get("powered", false)),
+        "needs_power": float(_catalog.get(String(building.get("type", "")), {}).get("energy_upkeep", 0.0)) > 0.0
     }
     var remaining := int(building.get("construction_days_remaining", 0))
     if remaining > 0 or not bool(building.get("operational", true)) and float(building.get("condition", 1.0)) >= 0.25:
@@ -631,7 +664,7 @@ func _draw_ghost() -> void:
     _place(center, width * 0.5)
     _painter.v_drop = -float(_ghost_elevation) * World.TILE_ARC_LENGTH
     _painter.alpha = 0.62
-    BuildingArt.paint(_painter, _placement_type, {"width": width, "height_tiles": height_tiles, "workers": 1, "slots": 1, "time": _time, "seed": 7})
+    BuildingArt.paint(_painter, _placement_type, {"width": width, "height_tiles": height_tiles, "workers": 1, "slots": 1, "time": _time, "seed": 7, "powered": true, "needs_power": true})
     _painter.alpha = 1.0
     var accent := Color(0.35, 0.95, 0.6, 0.95) if valid else Color(1.0, 0.35, 0.3, 0.95)
     _painter.rect(0.0, -2.0, width, 2.0, accent)

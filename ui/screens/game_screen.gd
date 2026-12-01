@@ -18,7 +18,7 @@ const BOTTOM_HEIGHT := 112.0
 const SIDE_WIDTH := 380.0
 const MARGIN := 10.0
 const SETTINGS_PATH := "user://settings.cfg"
-const CATEGORIES := ["all", "housing", "food", "utilities", "materials", "industry", "services", "logistics", "infrastructure", "research", "governance", "economy"]
+const CATEGORIES := ["all", "housing", "food", "utilities", "materials", "industry", "services", "logistics", "infrastructure", "research", "governance", "economy", "defense"]
 const TABS := ["Build", "Goals", "Underground", "Residents", "Research", "Policies", "Reports", "Tutorial", "Settings"]
 const CHIP_RESOURCES := ["food", "water", "energy", "credits", "metal", "timber", "stone"]
 
@@ -648,6 +648,16 @@ func _show_building_inspector(building_id: String) -> void:
     _add_text("%s: %d / 3" % [_t("UPGRADE"), int(report.get("upgrade_level", 0))])
     if int(report.get("construction_days", 0)) > 0:
         _add_text("%s: %d" % [_t("CONSTRUCTION"), int(report.get("construction_days", 0))])
+    elif float(report.get("energy_upkeep", 0.0)) > 0.0:
+        _add_text("%s: %d / %s · %s" % [_t("POWER_USE"), int(float(report.get("energy_upkeep", 0.0))), _t("DAY").to_lower(), _t("POWERED") if bool(report.get("powered", false)) else _t("NO_POWER")])
+    if float(report.get("shield_radius_tiles", 0.0)) > 0.0:
+        _add_text("%s: %d" % [_t("SHIELD_RADIUS"), int(float(report.get("shield_radius_tiles", 0.0)))])
+    if float(report.get("teleport_radius_tiles", 0.0)) > 0.0:
+        _add_text("%s: %d" % [_t("TELEPORT_RADIUS"), int(float(report.get("teleport_radius_tiles", 0.0)))])
+    if float(report.get("haul_capacity_bonus", 0.0)) > 0.0:
+        _add_text("%s: +%d" % [_t("HAUL_BONUS"), int(float(report.get("haul_capacity_bonus", 0.0)))])
+    if int(report.get("forecast_days", 0)) > 0:
+        _add_text("%s: %d %s" % [_t("FORECAST"), int(report.get("forecast_days", 0)), _t("DAYS")])
     if not report.get("inputs", {}).is_empty():
         _add_text(_t("INPUTS") + ": " + _cost_text(report.get("inputs", {})))
         _add_text(_t("OUTPUTS") + ": " + _cost_text(report.get("outputs", {})))
@@ -911,6 +921,10 @@ func _show_goals_tab() -> void:
     if String(scenario.get("state", "")) == "active" and int(scenario.get("days_left", -1)) >= 0:
         state_text += " · %d %s" % [int(scenario.get("days_left", 0)), _t("DAYS_LEFT")]
     _add_text(state_text)
+    var atmosphere: Dictionary = ColonySimulation.get_atmosphere_report()
+    if float(atmosphere.get("exposure", 0.0)) > 0.0:
+        _add_text("%s: %s · %d/%d %s · %d/%d %s" % [_t("ATMOSPHERE"), String(atmosphere.get("label", "")), int(atmosphere.get("exposed", 0)), int(atmosphere.get("residents", 0)), _t("EXPOSED"),
+            int(atmosphere.get("shields_active", 0)), int(atmosphere.get("shields_total", 0)), _t("SHIELDS")])
     _add_heading(_t("GOALS"))
     for objective_variant in report.get("objectives", []):
         var objective: Dictionary = objective_variant
@@ -930,6 +944,15 @@ func _show_goals_tab() -> void:
     var first := maxi(0, log.size() - 5)
     for index in range(log.size() - 1, first - 1, -1):
         _add_text("%s %d: %s" % [_t("DAY"), int(log[index].get("day", 0)), String(log[index].get("label", ""))])
+    if ColonySimulation.observatory_forecast_days() <= 0:
+        _add_text(_t("NO_FORECAST"))
+    else:
+        var forecast: Array = ColonySimulation.get_event_forecast()
+        if forecast.is_empty():
+            _add_text(_t("FORECAST_CLEAR"))
+        for forecast_variant in forecast:
+            var forecast_entry: Dictionary = forecast_variant
+            _add_text("%s: %s · %s %d %s" % [_t("FORECAST"), String(forecast_entry.get("label", "")), _t("IN"), int(forecast_entry.get("in_days", 0)), _t("DAYS")])
 
 
 func _check_mark(done: bool) -> String:
@@ -1073,6 +1096,8 @@ func _show_reports_tab() -> void:
             _t("TRANSPORT_SPEED"), float(info.get("speed_tiles_per_day", 0.0)), _t("DAY").to_lower(),
             _t("WAITING_AT_PRODUCERS"), int(float(info.get("waiting", 0.0))), _t("IN_TRANSIT"), int(float(info.get("in_transit", 0.0)))])
         _add_text("%s %d" % [_t("HAUL_LIMIT"), int(float(info.get("capacity", 0.0)))])
+        if float(info.get("last", {}).get("teleported", 0.0)) > 0.5:
+            _add_text("%s: %d" % [_t("TELEPORTED"), int(float(info.get("last", {}).get("teleported", 0.0)))])
     _add_heading(_t("BOTTLENECKS"))
     for warning in ColonySimulation.last_warnings:
         _add_text("• " + warning)
@@ -1301,7 +1326,9 @@ func _t(key: String) -> String:
     var ro := LocaleService.current_locale == "ro"
     var translations := {
         "LOGISTICS":["Logistică","Logistics"],"WAITING_PICKUP":["Așteaptă transport","Waiting for pickup"],"HAUL_CAPACITY":["Transportat","Hauled"],"TRANSPORT_SPEED":["Viteză","Speed"],"WAITING_AT_PRODUCERS":["Așteaptă la producători","Waiting at producers"],"IN_TRANSIT":["În drum","In transit"],"HAUL_LIMIT":["Capacitate zilnică maximă:","Daily haul limit:"],"ALL":["Toate","All"],"BUILD":["Construire","Build"],"GOALS":["Obiective","Goals"],"TAXES":["Taxe","Taxes"],"WORKER":["angajat","worker"],"BUDGET":["Buget zilnic","Daily budget"],"INCOME":["Venit","Income"],"UPKEEP":["Întreținere","Upkeep"],"NET":["Net","Net"],"LAST_DAY":["Ziua trecută","Last day"],"UNPAID":["neplătit","unpaid"],"ERA":["Epocă","Era"],"NEXT_ERA":["Următoarea epocă:","Next era:"],"LAST_ERA":["Ai atins ultima epocă.","You reached the last era."],"SCENARIO":["Scenariu","Scenario"],"SCENARIO_ACTIVE":["În desfășurare","In progress"],"SCENARIO_WON":["Câștigat!","Won!"],"SCENARIO_LOST":["Termen depășit","Deadline passed"],"DAYS_LEFT":["zile rămase","days left"],"EVENTS":["Evenimente","Events"],"NO_ACTIVE_EVENTS":["Niciun eveniment activ.","No active events."],"FACILITIES":["Facilități subterane","Underground facilities"],"REMOVE_REFUND":["Elimină (35% înapoi)","Remove (35% back)"],"NEW_GAME":["Joc nou","New game"],"CONFIRM_NEW_GAME":["Confirmă (pierzi orașul)","Confirm (city is lost)"],"UNDERGROUND":["Subteran","Underground"],"RESIDENTS":["Locuitori","Residents"],"RESEARCH":["Cercetare","Research"],"POLICIES":["Politici","Policies"],"REPORTS":["Rapoarte","Reports"],"TUTORIAL":["Tutorial","Tutorial"],"SETTINGS":["Setări","Settings"],
-        "CAT_HOUSING":["Locuințe","Housing"],"CAT_FOOD":["Hrană","Food"],"CAT_UTILITIES":["Utilități","Utilities"],"CAT_MATERIALS":["Materiale","Materials"],"CAT_INDUSTRY":["Industrie","Industry"],"CAT_SERVICES":["Servicii","Services"],"CAT_LOGISTICS":["Logistică","Logistics"],"CAT_INFRASTRUCTURE":["Infrastructură","Infrastructure"],"CAT_RESEARCH":["Cercetare","Research"],"CAT_GOVERNANCE":["Guvernare","Governance"],"CAT_ECONOMY":["Economie","Economy"],
+        "CAT_HOUSING":["Locuințe","Housing"],"CAT_FOOD":["Hrană","Food"],"CAT_UTILITIES":["Utilități","Utilities"],"CAT_MATERIALS":["Materiale","Materials"],"CAT_INDUSTRY":["Industrie","Industry"],"CAT_SERVICES":["Servicii","Services"],"CAT_LOGISTICS":["Logistică","Logistics"],"CAT_INFRASTRUCTURE":["Infrastructură","Infrastructure"],"CAT_RESEARCH":["Cercetare","Research"],"CAT_GOVERNANCE":["Guvernare","Governance"],"CAT_ECONOMY":["Economie","Economy"],"CAT_DEFENSE":["Apărare","Defense"],
+        "ATMOSPHERE":["Atmosferă","Atmosphere"],"EXPOSED":["expuși","exposed"],"SHIELDS":["scuturi active","active shields"],"FORECAST":["Prognoză evenimente","Event forecast"],"NO_FORECAST":["Construiește un observator ca să vezi evenimentele din timp.","Build an observatory to see events coming."],"FORECAST_CLEAR":["Cer liniștit în zilele următoare.","Calm skies for the coming days."],"IN":["peste","in"],"DAYS":["zile","days"],
+        "POWER_USE":["Consum energie","Energy use"],"POWERED":["alimentat","powered"],"NO_POWER":["fără curent","no power"],"SHIELD_RADIUS":["Rază scut (plăci)","Shield radius (tiles)"],"TELEPORT_RADIUS":["Rază teleport (plăci)","Teleport radius (tiles)"],"HAUL_BONUS":["Transport suplimentar","Extra haul capacity"],"TELEPORTED":["Teleportat azi","Teleported today"],
         "SAVE":["Salvează","Save"],"POP":["Populație","Pop"],"DAY":["Ziua","Day"],"NO_BUILDINGS":["Nicio clădire în această categorie.","No buildings in this category."],
         "CANCEL":["Anulează","Cancel"],"BUILD_HERE":["Construiește","Build here"],"CENTER_CITY":["Centrează orașul","Center city"],
         "PLACE_BLOCKED":["Loc blocat. Alege lângă o cărare sau clădire, sau atinge un acoperiș plat ca să construiești deasupra.","Blocked. Pick a spot next to a path or building, or tap a flat roof to build on top."],"PLACE_COST":["Resurse insuficiente.","Not enough resources."],"PLACE_READY":["Atinge clădirea sau apasă Construiește.","Tap the building or press Build."],

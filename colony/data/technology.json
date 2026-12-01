@@ -143,6 +143,67 @@
       "unlocks": [
         "fire_station"
       ]
+    },
+    "field_projection": {
+      "label": "Field Projection",
+      "branch": "industry",
+      "prerequisites": [
+        "renewable_engineering"
+      ],
+      "cost": {
+        "credits": 60,
+        "knowledge": 22
+      },
+      "work_required": 14,
+      "unlocks": [
+        "shield_generator"
+      ]
+    },
+    "sky_survey": {
+      "label": "Sky Survey",
+      "branch": "research",
+      "prerequisites": [
+        "public_science"
+      ],
+      "cost": {
+        "credits": 45,
+        "knowledge": 16
+      },
+      "work_required": 10,
+      "unlocks": [
+        "observatory"
+      ]
+    },
+    "shuttle_craft": {
+      "label": "Shuttle Craft",
+      "branch": "industry",
+      "prerequisites": [
+        "industrial_design"
+      ],
+      "cost": {
+        "credits": 60,
+        "knowledge": 20
+      },
+      "work_required": 12,
+      "unlocks": [
+        "shuttle_bay"
+      ]
+    },
+    "matter_relay": {
+      "label": "Matter Relay",
+      "branch": "research",
+      "prerequisites": [
+        "field_projection",
+        "shuttle_craft"
+      ],
+      "cost": {
+        "credits": 90,
+        "knowledge": 34
+      },
+      "work_required": 16,
+      "unlocks": [
+        "teleporter"
+      ]
     }
   }
 }

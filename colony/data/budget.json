@@ -24,7 +24,8 @@
       "infrastructure": 0.08,
       "services": 0.6,
       "research": 0.6,
-      "governance": 0.6
+      "governance": 0.6,
+      "defense": 0.6
     }
   },
   "deficit_decay_per_day": 0.02

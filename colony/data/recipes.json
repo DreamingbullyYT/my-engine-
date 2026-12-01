@@ -130,6 +130,15 @@
         "energy": 14
       },
       "base_output": 1
+    },
+    "stargazing": {
+      "inputs": {
+        "energy": 1
+      },
+      "outputs": {
+        "knowledge": 2
+      },
+      "base_output": 1
     }
   }
 }

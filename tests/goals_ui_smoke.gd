@@ -93,6 +93,29 @@ func _run() -> void:
     texts = _side_texts(screen)
     _check(_has(texts, "Daily budget") and _has(texts, "Income: +") and _has(texts, "Upkeep: -"), "the Reports tab shows the daily budget")
 
+    # Sci-fi services: atmosphere, forecast, power and inspector rows.
+    sim.start_new_game(40721, "airless")
+    sim._events.base_daily_chance = 0.0
+    screen._show_tab("Goals")
+    texts = _side_texts(screen)
+    _check(_has(texts, "Airless Frontier") and _has(texts, "Atmosphere: No atmosphere"), "the Goals tab names the atmosphere of an airless world")
+    _check(_has(texts, "exposed · 1/1 active shields"), "the Goals tab counts exposed residents and active shields")
+    _check(_has(texts, "Build an observatory to see events coming."), "without an observatory the forecast tells how to get one")
+    _check(_has(texts, "Build a shield generator") and _has(texts, "Build 2 teleporter pads"), "the new goals are listed")
+    screen._show_building_inspector("shield-1")
+    texts = _side_texts(screen)
+    _check(_has(texts, "Energy use: 8 / day · powered") and _has(texts, "Shield radius (tiles): 24"), "the inspector shows power use and shield radius")
+    sim.buildings.append(sim._make_building("observatory-9", "observatory", World.tile_to_angle(-12.0), true))
+    sim.buildings[sim.buildings.size() - 1]["workers"] = 2
+    sim._events.base_daily_chance = 100.0
+    sim.day = 10
+    screen._show_tab("Goals")
+    texts = _side_texts(screen)
+    _check(_has(texts, "Event forecast:") and _has(texts, "in 1 days"), "a staffed observatory lists the coming events")
+    sim._events.base_daily_chance = 0.0
+    screen._show_tab("Goals")
+    _check(_has(_side_texts(screen), "Calm skies for the coming days."), "a quiet sky is reported when nothing is coming")
+
     # Every tab still opens.
     for tab in menu_tabs:
         screen._show_tab(tab)
