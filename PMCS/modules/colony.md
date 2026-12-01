@@ -111,7 +111,7 @@ The historical implementation description above records the pre-D-026 prototype.
 
 
 
-### Sci-fi services (D-032, 2026-12-01; CI pending)
+### Sci-fi services (D-032, 2026-12-01; CI verified in run 46716703354)
 - Data: `buildings.json` (shield_generator, observatory, teleporter, shuttle_bay), `technology.json` (Field Projection, Sky Survey, Shuttle Craft, Matter Relay), `recipes.json` (stargazing), `progression.json` (atmospheres, exposure effects, four goals, scenario `airless` with `start_buildings`).
 - Simulation API: `is_shielded`, `shield_reduction`, `observatory_forecast_days`, `observatory_warning_reduction`, `get_event_forecast`, `get_detection_coverage`, `get_detected_threats`, `get_atmosphere_report`; `last_power_draw`; building reports carry `energy_upkeep`, `powered`, radii, `forecast_days`, `haul_capacity_bonus`.
 - Daily order now: construction/condition → event roll → **power day** → production → facility output → logistics (shuttles, teleporters) → budget → citizens (atmosphere exposure) → research → event expiry → progression.
