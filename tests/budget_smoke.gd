@@ -85,17 +85,29 @@ func _run() -> void:
         warned = warned or warning.begins_with("Budget deficit")
     _check(warned, "the player is warned about the deficit")
 
-    # Full storage cannot hold the taxes; the player is told instead of silently losing them.
+    # A full credit vault cannot hold the taxes; the player is told instead of silently losing them.
     var packed = await _new_sim()
-    for building in packed.buildings:
-        if bool(building.get("accepts_inventory", false)):
-            building["inventory"] = {"stone": float(building.get("storage_capacity", 0.0)) + 10.0}
+    var vault_room: float = packed._ledger.network_room(packed.buildings, "district-1", "credits")
+    packed._ledger.deposit(packed.buildings, "district-1", "credits", vault_room)
+    _check(is_equal_approx(packed._ledger.network_room(packed.buildings, "district-1", "credits"), 0.0), "the credit vault can be filled to its limit")
     packed.advance_day()
-    _check(float(packed.last_budget["income"]) < float(packed.last_budget["taxes_due"]), "taxes are limited by the storage room")
+    _check(float(packed.last_budget["income"]) < float(packed.last_budget["taxes_due"]), "taxes are limited by the credit vault")
     var told := false
     for warning in packed.last_warnings:
-        told = told or warning.begins_with("Storage is full: ")
-    _check(told, "the player is warned that taxes were lost to full storage")
+        told = told or warning.begins_with("Credit vault is full: ")
+    _check(told, "the player is warned that taxes were lost to a full credit vault")
+
+    # Credits do not take warehouse room: a warehouse packed with crates still accepts taxes.
+    var crates = await _new_sim()
+    for building in crates.buildings:
+        if bool(building.get("accepts_inventory", false)):
+            building["inventory"] = {"stone": float(building.get("storage_capacity", 0.0)) + 10.0}
+    crates.advance_day()
+    _check(float(crates.last_budget["income"]) >= float(crates.last_budget["taxes_due"]) - 0.01, "full crates do not block taxes")
+    var blocked := false
+    for warning in crates.last_warnings:
+        blocked = blocked or warning.begins_with("Credit vault is full")
+    _check(not blocked, "full crates raise no credit vault warning")
 
     # Save / load.
     high.advance_day()

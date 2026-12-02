@@ -379,7 +379,7 @@ func _pick_destination(buildings: Array, district_id: String, source: Dictionary
 
 
 func _room(building: Dictionary) -> float:
-    return maxf(0.0, float(building.get("storage_capacity", 0.0)) - _total(building.get("inventory", {})))
+    return maxf(0.0, float(building.get("storage_capacity", 0.0)) - _crates(building.get("inventory", {})))
 
 
 func _put(building: Dictionary, resource_id: String, amount: float) -> float:
@@ -391,6 +391,15 @@ func _put(building: Dictionary, resource_id: String, amount: float) -> float:
         inventory[resource_id] = float(inventory.get(resource_id, 0.0)) + accepted
         building["inventory"] = inventory
     return accepted
+
+
+## Physical goods only: network resources (energy, credits, knowledge) take no warehouse room.
+func _crates(values: Dictionary) -> float:
+    var result := 0.0
+    for resource_id in values:
+        if is_hauled(String(resource_id)):
+            result += float(values[resource_id])
+    return result
 
 
 func _total(values: Dictionary) -> float:

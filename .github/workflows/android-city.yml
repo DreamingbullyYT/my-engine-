@@ -123,6 +123,7 @@ jobs:
           timeout 60s "$GODOT_BIN" --headless --path . --script res://tests/budget_smoke.gd 2>&1 | tee build/reports/budget.log
           timeout 60s "$GODOT_BIN" --headless --path . --script res://tests/touch_ui_smoke.gd 2>&1 | tee build/reports/touch-ui.log
           timeout 60s "$GODOT_BIN" --headless --path . --script res://tests/scifi_smoke.gd 2>&1 | tee build/reports/scifi.log
+          timeout 60s "$GODOT_BIN" --headless --path . --script res://tests/balance_smoke.gd 2>&1 | tee build/reports/balance.log
 
       - name: Create temporary Android debug signing key
         shell: bash

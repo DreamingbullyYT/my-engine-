@@ -77,7 +77,7 @@ The historical implementation description above records the pre-D-026 prototype.
 - Entry: `colony/colony_simulation.gd`, registered as the ColonySimulation autoload. It composes distinct domain helpers and loads data from `colony/data/*.json`.
 - Citizens: `colony/citizens/citizen_model.gd` stores stable IDs, age, home, job, district, skills, traits, needs, health, happiness, activity, status and a short history.
 - Building catalog: `colony/data/buildings.json` declares homes, energy, food, water, storage, paths, extraction, processing, healthcare, sanitation, safety, education, recreation, social, research and civic buildings.
-- Economy: `resource_ledger.gd` owns stock operations; each building owns its local inventory and storage capacity. District reads/withdrawals use the route system.
+- Economy: `resource_ledger.gd` owns stock operations; each building owns its local inventory and storage capacity. District reads/withdrawals use the route system. Credits, energy and knowledge are network resources (D-033): they take no warehouse room and have a district limit of `stock_cap + stock_cap_per_storage × warehouses`.
 - Access: `route_system.gd` forms proximity-connected districts and checks whether new footprints attach to an existing district. This is an early adjacency graph, not yet full time/capacity-based transport.
 - Work: `workforce_system.gd` assigns available healthy residents to finite job slots, supports work priorities and preserves manual overrides where possible.
 - Service: `service_system.gd` estimates coverage from distance, service quality, condition and staffing; food and water are withdrawn daily from the citizen's district.

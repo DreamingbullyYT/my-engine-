@@ -110,6 +110,7 @@ func _load_definitions() -> void:
     building_catalog = _read_json("res://colony/data/buildings.json").get("buildings", {})
     _logistics.set_building_catalog(building_catalog)
     resource_catalog = _read_json("res://colony/data/resources.json").get("resources", {})
+    _ledger.configure(resource_catalog)
     recipe_catalog = _read_json("res://colony/data/recipes.json").get("recipes", {})
     technology_catalog = _read_json("res://colony/data/technology.json").get("technologies", {})
     _terrain_config = _read_json("res://terrain/data/terrain_config.json")
@@ -889,7 +890,7 @@ func _run_budget_day() -> void:
         "upkeep": paid, "upkeep_due": float(assessment["due"]), "unpaid": unpaid, "net": income_received - paid
     }
     if float(assessment["income"]) - income_received > 0.01:
-        last_warnings.append("Storage is full: %d credits of taxes could not be stored. Build warehouses." % int(ceil(float(assessment["income"]) - income_received)))
+        last_warnings.append("Credit vault is full: %d credits of taxes were lost. Spend credits or build warehouses to raise the limit." % int(ceil(float(assessment["income"]) - income_received)))
     if unpaid > 0.0001:
         last_warnings.append("Budget deficit: %d credits of upkeep went unpaid, so buildings are wearing out faster." % int(ceil(unpaid)))
 
@@ -1000,19 +1001,8 @@ func _apply_meteor() -> String:
         return "A meteor shower hit the settlement; the shelters reduced the damage."
     return "A meteor shower damaged %d buildings. Storm shelters underground reduce this." % hits
 
-func _district_free_room(district: String) -> float:
-    var room := 0.0
-    for building in buildings:
-        if String(building.get("district_id", "")) != district or not bool(building.get("accepts_inventory", false)):
-            continue
-        var used := 0.0
-        for value in building.get("inventory", {}).values():
-            used += float(value)
-        room += maxf(0.0, float(building.get("storage_capacity", 0.0)) - used)
-    return room
-
-## Sells surplus goods to a visiting trader. Credits need storage room, so a sale is limited
-## to what the district can actually hold (nothing is destroyed or lost).
+## Sells surplus goods to a visiting trader. The credits go to the credit vault, so a sale is
+## limited to what the vault can hold (nothing is destroyed or lost).
 func _apply_trade() -> String:
     var district := _primary_district()
     var prices: Dictionary = _events.prices
@@ -1020,24 +1010,23 @@ func _apply_trade() -> String:
     var cap := float(_events.trade.get("max_units", 40.0))
     var earned := 0.0
     var sold: Array[String] = []
-    var room := _district_free_room(district)
+    var credit_room: float = _ledger.network_room(buildings, district, "credits")
     for resource_id in prices:
         var price := float(prices[resource_id])
         var stock: float = _ledger.total(buildings, String(resource_id), district)
         var surplus := minf(cap, stock - threshold)
-        if price > 1.0:
-            surplus = minf(surplus, room / (price - 1.0))
+        if price > 0.0:
+            surplus = minf(surplus, credit_room / price)
         if surplus <= 0.5:
             continue
         var taken: float = _ledger.withdraw(buildings, district, String(resource_id), surplus)
-        room += taken
         var revenue := taken * price
         var accepted: float = _ledger.deposit(buildings, district, "credits", revenue)
-        room -= accepted
+        credit_room -= accepted
         earned += accepted
         sold.append(String(resource_id))
     if earned <= 0.0:
-        return "A trader visited but there was no surplus to sell (or no room for the credits)."
+        return "A trader visited but there was no surplus to sell (or the credit vault is full)."
     return "A trader bought surplus %s for %d credits." % [", ".join(sold), int(earned)]
 
 func _raise_morale(amount: float) -> void:
@@ -1335,10 +1324,7 @@ func _base_storage_capacity(index: int) -> float:
 func _storage_used(index: int) -> float:
     if index < 0:
         return 0.0
-    var used := 0.0
-    for value in buildings[index].get("inventory", {}).values():
-        used += float(value)
-    return used
+    return _ledger.physical_used(buildings[index].get("inventory", {}))
 
 ## Recomputes the capacity bonus on the main warehouse from the facilities that exist.
 func _apply_facility_effects() -> void:

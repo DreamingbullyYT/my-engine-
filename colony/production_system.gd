@@ -88,10 +88,14 @@ func run_day(buildings: Array, citizens: Array, ledger, recipes: Dictionary, pri
         for resource_id in outputs:
             var amount := float(outputs[resource_id]) * output_factor * float(output_modifiers.get(String(resource_id), 1.0))
             var accepted: float
+            var network: bool = ledger.is_network(String(resource_id))
             if logistics != null and logistics.is_hauled(String(resource_id)):
                 accepted = logistics.stage_output(building, String(resource_id), amount)
             else:
                 accepted = ledger.deposit(buildings, district_id, String(resource_id), amount)
+                if network:
+                    # A full network (batteries full, vault full) wastes the surplus; it blocks nothing.
+                    accepted = amount
             if not deposit_resource.is_empty() and String(resource_id) == deposit_resource and accepted + 0.0001 < extracted_amount:
                 deposits.return_unstored(deposit_sector, deposit_resource, extracted_amount - accepted)
             produced[String(resource_id)] = float(produced.get(String(resource_id), 0.0)) + accepted

@@ -1,9 +1,9 @@
 {
   "resources": {
-    "credits": {"label": "Credits", "group": "economy", "starting": 260},
+    "credits": {"label": "Credits", "group": "economy", "starting": 260, "stock_cap": 1500, "stock_cap_per_storage": 1000},
     "food": {"label": "Food", "group": "essentials", "starting": 110},
     "water": {"label": "Water", "group": "essentials", "starting": 100},
-    "energy": {"label": "Energy", "group": "utilities", "starting": 40},
+    "energy": {"label": "Energy", "group": "utilities", "starting": 40, "stock_cap": 200, "stock_cap_per_storage": 100},
     "timber": {"label": "Timber", "group": "materials", "starting": 45},
     "stone": {"label": "Stone", "group": "materials", "starting": 30},
     "ore": {"label": "Ore", "group": "materials", "starting": 0},
@@ -11,7 +11,7 @@
     "planks": {"label": "Planks", "group": "components", "starting": 0},
     "components": {"label": "Components", "group": "components", "starting": 0},
     "medical_supplies": {"label": "Medical Supplies", "group": "services", "starting": 8},
-    "knowledge": {"label": "Knowledge", "group": "research", "starting": 0},
+    "knowledge": {"label": "Knowledge", "group": "research", "starting": 0, "stock_cap": 200, "stock_cap_per_storage": 100},
     "waste": {"label": "Waste", "group": "byproducts", "starting": 0}
   }
 }

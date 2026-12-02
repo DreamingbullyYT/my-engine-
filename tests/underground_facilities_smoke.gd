@@ -66,9 +66,7 @@ func _run() -> void:
     # Vault holding goods cannot be removed.
     sim.build_underground_facility("cold_vault", 12, 2)
     var warehouse_index := _warehouse_index(sim)
-    var used := 0.0
-    for value in sim.buildings[warehouse_index]["inventory"].values():
-        used += float(value)
+    var used: float = sim._ledger.physical_used(sim.buildings[warehouse_index]["inventory"])
     sim.buildings[warehouse_index]["inventory"]["stone"] = float(sim.buildings[warehouse_index]["inventory"].get("stone", 0.0)) + (base_capacity + 30.0 - used)
     _check(not sim.remove_underground_facility(12, 2) and sim.message.contains("Free storage"), "a vault in use cannot be removed until space is freed")
     sim.buildings[warehouse_index]["inventory"]["stone"] = maxf(0.0, float(sim.buildings[warehouse_index]["inventory"]["stone"]) - 200.0)
