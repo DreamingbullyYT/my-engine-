@@ -7,6 +7,12 @@ class_name CityLogisticsSystem
 ## distance and shrink with paths. Goods never disappear: they are always in an
 ## outbox, in transit, or in a building inventory. Utilities, credits and
 ## knowledge travel over the network instantly and are not hauled.
+##
+## The consumer side works the same way: a building whose recipe needs hauled goods keeps
+## an input buffer in its own inventory (a few days of production). Each day the district
+## ships top-ups from the nearest warehouse that has the goods, using the same haul
+## capacity and the same travel time as outgoing goods, so a far-away smelter really does
+## wait for its ore.
 
 const World = preload("res://world/home_world_definition.gd")
 
@@ -19,6 +25,7 @@ var haul_capacity_base := 40.0
 var haul_capacity_per_warehouse := 40.0
 var haul_capacity_per_path := 12.0
 var outbox_capacity := 80.0
+var supply_buffer_days := 4.0
 
 var shipments: Array[Dictionary] = []
 var next_shipment := 1
@@ -37,6 +44,7 @@ func configure(config: Dictionary, resource_catalog: Dictionary) -> void:
     haul_capacity_per_warehouse = maxf(0.0, float(config.get("haul_capacity_per_warehouse", haul_capacity_per_warehouse)))
     haul_capacity_per_path = maxf(0.0, float(config.get("haul_capacity_per_path", haul_capacity_per_path)))
     outbox_capacity = maxf(1.0, float(config.get("outbox_capacity", outbox_capacity)))
+    supply_buffer_days = maxf(1.0, float(config.get("supply_buffer_days", supply_buffer_days)))
     _resource_groups.clear()
     for resource_id in resource_catalog:
         _resource_groups[String(resource_id)] = String(resource_catalog[resource_id].get("group", ""))
@@ -171,8 +179,8 @@ func outbox_total(buildings: Array, resource_id: String = "", district_id: Strin
 
 
 ## One logistics day: deliver arrivals, then dispatch outboxes within haul capacity.
-func run_day(buildings: Array, ledger, day: int) -> Dictionary:
-    var report := {"delivered": 0.0, "dispatched": 0.0, "backlog": 0.0, "teleported": 0.0, "districts": {}}
+func run_day(buildings: Array, ledger, day: int, recipes: Dictionary = {}) -> Dictionary:
+    var report := {"delivered": 0.0, "dispatched": 0.0, "backlog": 0.0, "teleported": 0.0, "supplied": 0.0, "supply_short": [], "districts": {}}
     _deliver_arrivals(buildings, ledger, day, report)
     var district_ids: Array[String] = []
     for building in buildings:
@@ -181,7 +189,7 @@ func run_day(buildings: Array, ledger, day: int) -> Dictionary:
             district_ids.append(district_id)
     district_ids.sort()
     for district_id in district_ids:
-        _dispatch_district(buildings, district_id, day, report)
+        _dispatch_district(buildings, district_id, day, report, recipes)
     report["in_transit"] = in_transit_total()
     last_report = report
     return report
@@ -229,7 +237,8 @@ func restore_snapshot(snapshot: Dictionary, known_resources: Dictionary) -> bool
             "id": int(entry.get("id", 0)), "resource": resource_id, "amount": amount,
             "source_id": String(entry.get("source_id", "")), "dest_id": String(entry.get("dest_id", "")),
             "district_id": String(entry.get("district_id", "")),
-            "depart_day": int(entry.get("depart_day", 0)), "arrive_day": int(entry.get("arrive_day", 0))
+            "depart_day": int(entry.get("depart_day", 0)), "arrive_day": int(entry.get("arrive_day", 0)),
+            "kind": "supply" if String(entry.get("kind", "")) == "supply" else "output"
         })
     shipments = restored
     next_shipment = maxi(1, int(snapshot.get("next_shipment", restored.size() + 1)))
@@ -265,7 +274,7 @@ func _deliver(buildings: Array, ledger, shipment: Dictionary) -> float:
     return maxf(0.0, remaining)
 
 
-func _dispatch_district(buildings: Array, district_id: String, day: int, report: Dictionary) -> void:
+func _dispatch_district(buildings: Array, district_id: String, day: int, report: Dictionary, recipes: Dictionary = {}) -> void:
     var capacity_total := haul_capacity(buildings, district_id)
     var capacity_left := capacity_total
     var speed := travel_speed(buildings, district_id)
@@ -277,6 +286,13 @@ func _dispatch_district(buildings: Array, district_id: String, day: int, report:
         if String(shipment.get("district_id", "")) == district_id:
             var key := String(shipment.get("dest_id", ""))
             reserved[key] = float(reserved.get(key, 0.0)) + float(shipment.get("amount", 0.0))
+    var supplied := 0.0
+    if not recipes.is_empty():
+        var supply := _dispatch_supply(buildings, district_id, day, recipes, capacity_left, speed, pads, reserved, report)
+        capacity_left -= float(supply["used"])
+        supplied = float(supply["used"])
+        teleported += float(supply["teleported"])
+        dispatched += supplied
     # Scarce goods leave first: jobs are ordered by the district's current stock of the resource.
     var jobs: Array[Dictionary] = []
     for index in range(buildings.size()):
@@ -341,13 +357,147 @@ func _dispatch_district(buildings: Array, district_id: String, day: int, report:
                 waiting_capacity += amount
         source["outbox"] = outbox
     report["dispatched"] = float(report["dispatched"]) + dispatched
+    report["supplied"] = float(report["supplied"]) + supplied
     report["teleported"] = float(report["teleported"]) + teleported
     report["backlog"] = float(report["backlog"]) + waiting_capacity + waiting_storage
     report["districts"][district_id] = {
-        "capacity": capacity_total, "used": dispatched, "speed": speed, "teleported": teleported,
+        "capacity": capacity_total, "used": dispatched, "speed": speed, "teleported": teleported, "supplied": supplied,
         "waiting_for_capacity": waiting_capacity, "waiting_for_storage": waiting_storage,
         "utilization": dispatched / maxf(1.0, capacity_total)
     }
+
+
+## Hauled inputs a building's recipe needs, with the buffer it should keep: {resource: target}.
+func supply_targets(building: Dictionary, recipes: Dictionary) -> Dictionary:
+    var targets: Dictionary = {}
+    if not bool(building.get("operational", true)) or int(building.get("construction_days_remaining", 0)) > 0:
+        return targets
+    if not bool(building.get("accepts_inventory", false)):
+        return targets
+    var recipe: Dictionary = recipes.get(String(building.get("recipe_id", "")), {})
+    var inputs: Dictionary = recipe.get("inputs", {})
+    for resource_id in inputs:
+        if is_hauled(String(resource_id)):
+            targets[String(resource_id)] = float(inputs[resource_id]) * supply_buffer_days
+    return targets
+
+
+func inbound_total(dest_id: String, resource_id: String) -> float:
+    var result := 0.0
+    for shipment in shipments:
+        if String(shipment.get("dest_id", "")) == dest_id and String(shipment.get("resource", "")) == resource_id:
+            result += float(shipment.get("amount", 0.0))
+    return result
+
+
+## Fills every consumer's input buffer straight from the warehouses, without travel. Used when a
+## colony starts: the settlers arrive with their tools loaded.
+func prime_supplies(buildings: Array, district_id: String, recipes: Dictionary) -> void:
+    for index in range(buildings.size()):
+        var consumer: Dictionary = buildings[index]
+        if String(consumer.get("district_id", "")) != district_id:
+            continue
+        var targets := supply_targets(consumer, recipes)
+        for resource_id in targets:
+            var local := float(consumer.get("inventory", {}).get(resource_id, 0.0))
+            var need := minf(float(targets[resource_id]) - local, _room(consumer))
+            while need > 0.0001:
+                var source_index := _pick_source(buildings, district_id, consumer, String(resource_id))
+                if source_index < 0:
+                    break
+                var source: Dictionary = buildings[source_index]
+                var taken := minf(need, float(source.get("inventory", {}).get(resource_id, 0.0)))
+                _take(source, String(resource_id), taken)
+                _put(consumer, String(resource_id), taken)
+                need -= taken
+
+
+## Ships input top-ups from warehouses to consumers. Emptiest buffers go first. Returns
+## {used, teleported}; consumers that found no stock are listed in report["supply_short"].
+func _dispatch_supply(buildings: Array, district_id: String, day: int, recipes: Dictionary, capacity_left: float, speed: float, pads: Array[Dictionary], reserved: Dictionary, report: Dictionary) -> Dictionary:
+    var requests: Array[Dictionary] = []
+    for index in range(buildings.size()):
+        var consumer: Dictionary = buildings[index]
+        if String(consumer.get("district_id", "")) != district_id:
+            continue
+        var targets := supply_targets(consumer, recipes)
+        for resource_id in targets:
+            var target := float(targets[resource_id])
+            var have := float(consumer.get("inventory", {}).get(resource_id, 0.0)) + inbound_total(String(consumer.get("id", "")), String(resource_id))
+            if target - have > 0.01:
+                requests.append({"index": index, "resource": String(resource_id), "target": target, "fill": have / maxf(target, 0.0001), "id": String(consumer.get("id", ""))})
+    requests.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+        if absf(float(a["fill"]) - float(b["fill"])) > 0.0001:
+            return float(a["fill"]) < float(b["fill"])
+        if String(a["id"]) != String(b["id"]):
+            return String(a["id"]) < String(b["id"])
+        return String(a["resource"]) < String(b["resource"]))
+    var used := 0.0
+    var teleported := 0.0
+    for request in requests:
+        var consumer: Dictionary = buildings[int(request["index"])]
+        var resource_id := String(request["resource"])
+        var consumer_id := String(consumer.get("id", ""))
+        var have := float(consumer.get("inventory", {}).get(resource_id, 0.0)) + inbound_total(consumer_id, resource_id)
+        var need := float(request["target"]) - have
+        var found_any := false
+        while need > 0.0001 and capacity_left - used > 0.0001:
+            var source_index := _pick_source(buildings, district_id, consumer, resource_id)
+            if source_index < 0:
+                break
+            found_any = true
+            var source: Dictionary = buildings[source_index]
+            var room := _room(consumer) - float(reserved.get(consumer_id, 0.0))
+            var cargo := minf(minf(need, capacity_left - used), minf(float(source.get("inventory", {}).get(resource_id, 0.0)), room))
+            if cargo <= 0.0001:
+                break
+            _take(source, resource_id, cargo)
+            var source_tile := World.angle_to_tile(float(source.get("angle", 0.0)))
+            var dest_tile := World.angle_to_tile(float(consumer.get("angle", 0.0)))
+            var days := travel_days(absf(source_tile - dest_tile), speed)
+            if days > 0 and pads.size() >= 2 and is_teleported(pads, source_tile, dest_tile):
+                days = 0
+                teleported += cargo
+            used += cargo
+            need -= cargo
+            if days <= 0:
+                _put(consumer, resource_id, cargo)
+                report["delivered"] = float(report["delivered"]) + cargo
+            else:
+                shipments.append({
+                    "id": next_shipment, "resource": resource_id, "amount": cargo,
+                    "source_id": String(source.get("id", "")), "dest_id": consumer_id,
+                    "district_id": district_id, "depart_day": day, "arrive_day": day + days, "kind": "supply"
+                })
+                next_shipment += 1
+                reserved[consumer_id] = float(reserved.get(consumer_id, 0.0)) + cargo
+        if need > 0.0001 and not found_any:
+            (report["supply_short"] as Array).append({"building_id": consumer_id, "resource": resource_id})
+    return {"used": used, "teleported": teleported}
+
+
+## Nearest warehouse that holds the resource.
+func _pick_source(buildings: Array, district_id: String, consumer: Dictionary, resource_id: String) -> int:
+    var best := -1
+    var best_distance := INF
+    var consumer_tile := World.angle_to_tile(float(consumer.get("angle", 0.0)))
+    for index in range(buildings.size()):
+        var candidate: Dictionary = buildings[index]
+        if String(candidate.get("district_id", "")) != district_id or not bool(candidate.get("is_storage", false)):
+            continue
+        if not bool(candidate.get("operational", true)) or float(candidate.get("inventory", {}).get(resource_id, 0.0)) <= 0.0001:
+            continue
+        var distance := absf(World.angle_to_tile(float(candidate.get("angle", 0.0))) - consumer_tile)
+        if distance < best_distance:
+            best_distance = distance
+            best = index
+    return best
+
+
+func _take(building: Dictionary, resource_id: String, amount: float) -> void:
+    var inventory: Dictionary = building.get("inventory", {})
+    inventory[resource_id] = maxf(0.0, float(inventory.get(resource_id, 0.0)) - amount)
+    building["inventory"] = inventory
 
 
 func _district_stock(buildings: Array, district_id: String, resource_id: String) -> float:
@@ -365,15 +515,16 @@ func _pick_destination(buildings: Array, district_id: String, source: Dictionary
     var source_tile := World.angle_to_tile(float(source.get("angle", 0.0)))
     for index in range(buildings.size()):
         var candidate: Dictionary = buildings[index]
-        if String(candidate.get("district_id", "")) != district_id or not bool(candidate.get("accepts_inventory", false)):
+        # Outgoing goods only go to warehouses; other buildings keep their room for their own inputs.
+        if String(candidate.get("district_id", "")) != district_id or not bool(candidate.get("is_storage", false)):
             continue
         if not bool(candidate.get("operational", true)):
             continue
         if _room(candidate) - float(reserved.get(String(candidate.get("id", "")), 0.0)) <= 0.0001:
             continue
-        var key := Vector2(0.0 if bool(candidate.get("is_storage", false)) else 1.0, absf(World.angle_to_tile(float(candidate.get("angle", 0.0))) - source_tile))
-        if key.x < best_key.x or (key.x == best_key.x and key.y < best_key.y):
-            best_key = key
+        var distance := absf(World.angle_to_tile(float(candidate.get("angle", 0.0))) - source_tile)
+        if distance < best_key.y:
+            best_key = Vector2(0.0, distance)
             best = index
     return best
 

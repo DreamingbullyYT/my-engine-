@@ -38,11 +38,17 @@ func run_day(buildings: Array, citizens: Array, ledger, recipes: Dictionary, pri
         output_factor *= float(recipe.get("base_output", 1.0))
         var inputs: Dictionary = recipe.get("inputs", {})
         var input_ratio := 1.0
+        var missing_deliveries: Array[String] = []
         for resource_id in inputs:
             var required := float(inputs[resource_id]) * output_factor
-            var available: float = ledger.total(buildings, String(resource_id), district_id)
+            var delivered_by_logistics: bool = logistics != null and logistics.is_hauled(String(resource_id))
+            # Hauled goods must already be in the building's own input buffer; the rest is network supply.
+            var available: float = float(building.get("inventory", {}).get(String(resource_id), 0.0)) if delivered_by_logistics else ledger.total(buildings, String(resource_id), district_id)
             if available <= 0.0:
                 input_ratio = 0.0
+                if delivered_by_logistics:
+                    missing_deliveries.append(String(resource_id))
+                    continue
                 break
             input_ratio = minf(input_ratio, minf(1.0, available / maxf(required, 0.0001)))
         output_factor *= input_ratio
@@ -69,11 +75,21 @@ func run_day(buildings: Array, citizens: Array, ledger, recipes: Dictionary, pri
             output_factor *= deposit_ratio
 
         if output_factor <= 0.0001:
-            warnings.append("%s is waiting for inputs or utilities." % String(building.get("label", recipe_id)))
+            if not missing_deliveries.is_empty():
+                warnings.append("%s is waiting for %s to be delivered." % [String(building.get("label", recipe_id)), ", ".join(missing_deliveries)])
+            else:
+                warnings.append("%s is waiting for inputs or utilities." % String(building.get("label", recipe_id)))
             continue
         for resource_id in inputs:
             var required := float(inputs[resource_id]) * output_factor
-            var consumed_amount: float = ledger.withdraw(buildings, district_id, String(resource_id), required)
+            var consumed_amount: float
+            if logistics != null and logistics.is_hauled(String(resource_id)):
+                var buffer: Dictionary = building.get("inventory", {})
+                consumed_amount = minf(required, float(buffer.get(String(resource_id), 0.0)))
+                buffer[String(resource_id)] = float(buffer.get(String(resource_id), 0.0)) - consumed_amount
+                building["inventory"] = buffer
+            else:
+                consumed_amount = ledger.withdraw(buildings, district_id, String(resource_id), required)
             consumed[String(resource_id)] = float(consumed.get(String(resource_id), 0.0)) + consumed_amount
         var extracted_amount := 0.0
         if not deposit_resource.is_empty():

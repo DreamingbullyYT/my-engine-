@@ -398,3 +398,11 @@ Status: ACCEPTED — 2026-12-04 (cerere explicită a utilizatorului după ce a j
 - Fără puț de acces, unealta arată „Construiește un puț" și butonul mare pornește plasarea puțului.
 - Limite recunoscute: săpatul rămâne gratuit și instant (nu a fost schimbat); nu există selecție pe zonă (tragere pentru mai multe celule); nu a fost încercat pe telefon. City Completion Gate rămâne DESCHIS; spațiul rămâne amânat (D-024).
 
+## D-035 — Logistică pe partea consumatorului: materia primă ajunge la clădirea care o folosește
+Status: ACCEPTED — 2026-12-04 (cerere explicită: „materiile prime să ajungă la clădirile care vor acele materiale”; deschide și itemul 3/5 din City Completion Gate).
+- Problemă: un atelier sau o topitorie consuma direct din stocul districtului, deci distanța și transportul nu contau, iar producătorii puteau lăsa marfa în clădiri care nu sunt depozite.
+- Regula nouă: intrările transportate ale unei rețete (hrană, apă, materiale, componente etc.; NU resursele de rețea D-033) se țin în `inventory` al clădirii consumatoare, ca rezervă de `supply_buffer_days` zile (4, în `logistics.json`). În fiecare zi, din depozitul operațional cel mai apropiat care are marfa, se expediază ce lipsește, începând cu rezerva cea mai goală. Transporturile de aprovizionare (`kind: "supply"`) împart capacitatea zilnică și timpul de drum (și plăcile de teleportare) cu marfa care pleacă de la producători.
+- Producția citește și consumă din rezerva clădirii. Dacă lipsește, clădirea spune „Waiting for delivery of X” (marfa e în drum) sau „No X in storage” (nu există în niciun depozit). La joc nou rezervele sunt pline din prima zi; salvările vechi se încarcă (rezervele se completează prin transport).
+- Marfa produsă merge doar în depozite (`is_storage`), nu în alte clădiri care „acceptă inventar”.
+- Rămân instant din stocul districtului: hrana și apa cetățenilor, costurile de construcție, taxele și comerțul. Raportul zilei arată „supplied” și „supply_short”.
+- Limite recunoscute: nu există rute definite de jucător; sursa e mereu depozitul cel mai apropiat cu stoc; nu a fost jucat pe telefon. City Completion Gate rămâne DESCHIS; spațiul rămâne amânat (D-024).

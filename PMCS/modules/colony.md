@@ -117,3 +117,10 @@ The historical implementation description above records the pre-D-026 prototype.
 - Daily order now: construction/condition → event roll → **power day** → production → facility output → logistics (shuttles, teleporters) → budget → citizens (atmosphere exposure) → research → event expiry → progression.
 - `logistics_system.gd`: `set_building_catalog`, `service_active`, `teleporter_pads`, `is_teleported`; `max_shuttle_bonus_count` in `logistics.json`.
 - Test: `tests/scifi_smoke.gd`.
+
+### Consumer-side logistics (D-035, 2026-12-04; local tests only, CI pending)
+- Hauled recipe inputs live in the consumer's `inventory` as a buffer of `supply_buffer_days` (4) days and are shipped each day from the nearest operational warehouse with stock (emptiest buffer first). Supply shipments carry `kind: "supply"` and share haul capacity, travel time and teleporter pads with outgoing goods.
+- Outgoing goods go only to warehouses. Network resources (D-033) and citizen food/water, construction costs, taxes and trade stay instant district stock.
+- API: `ColonyLogisticsSystem.run_day(..., recipes)`, `prime_supplies`, `supply_targets`, `inbound_total`; building reports show delivery statuses; daily report fields `supplied`, `supply_short`.
+- Test: `tests/supply_smoke.gd`.
+

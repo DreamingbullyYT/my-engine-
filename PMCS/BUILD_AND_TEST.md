@@ -113,3 +113,7 @@ The city smoke test now checks the citizen profile contract, age/home/job/workpl
 
 ## Balance smoke test — CI verified in run 46821426329 (2026-12-02)
 `tests/balance_smoke.gd` (network-resource rules in the ledger, the match between `stock_cap` and the instant groups, warehouse bonus to the limits, a 60-idle-day run, save/load with an over-limit legacy save) passes locally with Godot 4.7.2 headless (41 assertions); `budget_smoke` is now 32 and `underground_facilities_smoke` 36. It is wired into `android-city.yml`; Actions run 46821426329 (commit 200529724d8a12993e96098cf348983648193502) passed it together with the other thirteen tests and exported the APK. Nothing here was run on a phone.
+
+## Supply smoke test — local only, CI pending (2026-12-04)
+`tests/supply_smoke.gd` (consumer-side logistics: buffers primed at new game, supply shipped from the nearest stocked warehouse, delivery and shortage statuses, shared haul capacity and travel time, far consumers, warehouse-only output destinations, save/load of supply shipments, a sawmill → workshop chain) passes locally with Godot 4.7.2 headless (42 assertions); `city_gate_smoke` is now 70. It is wired into `android-city.yml`; its CI result is not yet recorded. Nothing here was run on a phone.
+

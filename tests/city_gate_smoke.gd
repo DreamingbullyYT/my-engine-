@@ -87,9 +87,13 @@ func _run() -> void:
     _check(sim.can_build("sawmill"), "technology unlock exposes industrial processing")
     _check(sim.can_place_at("sawmill", sawmill_angle), "sawmill placement uses radial surface footprint")
     _check(sim.build_at("sawmill", sawmill_angle), "multi-stage production facility can be constructed")
-    for day_index in range(5):
+    var planks_day := -1
+    for day_index in range(12):
         sim.advance_day()
-    _check(float(sim.get_resource_summary().get("planks", 0.0)) > 0.0, "multi-step timber-to-planks production works")
+        if planks_day < 0 and float(sim.get_resource_summary().get("planks", 0.0)) > 0.0:
+            planks_day = day_index + 1
+    _check(planks_day > 0, "multi-step timber-to-planks production works (planks after %d days)" % planks_day)
+    _check(planks_day > 4, "timber has to be hauled to the sawmill, so planks take longer than construction alone (%d)" % planks_day)
 
     var citizen_id := String(sim.citizens[0].get("id", ""))
     var report: Dictionary = sim.get_citizen_report(citizen_id)

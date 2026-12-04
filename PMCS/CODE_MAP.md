@@ -506,3 +506,6 @@ The sections above refer to the pre-reset tree and are historical. The source pa
 
 - Dig tool (2026-12-04; local tests only, CI pending): `rendering/world_view.gd` (dig mode, cursor, vertical scroll, frontier overlay); `ui/screens/game_screen.gd` (`_start_dig`, `_dig_sync`, `_dig_confirm`, `_show_dig_cell_panel`, simplified Underground tab); `ui/widgets/pixel_icon.gd` (pickaxe); `tests/goals_ui_smoke.gd` (dig tool flow).
 
+- Consumer-side logistics (2026-12-04; local tests only, CI pending): `colony/logistics_system.gd` (`_dispatch_supply`, `supply_targets`, `inbound_total`, `prime_supplies`, `_pick_source`, `_take`, warehouse-only `_pick_destination`); `colony/production_system.gd` (hauled inputs read from the building inventory); `colony/colony_simulation.gd` (recipe catalog to logistics, `prime_supplies`, delivery statuses); `colony/data/logistics.json` (`supply_buffer_days`); `ui/screens/game_screen.gd` (Supplied report line).
+- `tests/supply_smoke.gd`: added to `.github/workflows/android-city.yml`.
+

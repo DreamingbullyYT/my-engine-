@@ -181,6 +181,13 @@ func start_new_game(seed_value: int = 40721, scenario_id: String = "settlement")
     for index in range(STARTER_NAMES.size()):
         citizens.append(CitizenModel.create_citizen("citizen-%03d" % (index + 1), STARTER_NAMES[index], 19 + ((index * 7) % 31)))
     _routes.assign_districts(buildings)
+    var start_districts: Array[String] = []
+    for building in buildings:
+        var start_district := String(building.get("district_id", ""))
+        if not start_district.is_empty() and not (start_district in start_districts):
+            start_districts.append(start_district)
+    for start_district in start_districts:
+        _logistics.prime_supplies(buildings, start_district, recipe_catalog)
     _assign_homes()
     _assign_workforce()
     _set_message("Settlement founded. Keep food, water, energy and public services connected.")
@@ -600,7 +607,7 @@ func advance_day() -> void:
     last_warnings = production_result.get("warnings", [])
     last_warnings.append_array(power_warnings)
     last_consumption["energy"] = float(last_consumption.get("energy", 0.0)) + last_power_draw
-    last_logistics = _logistics.run_day(buildings, _ledger, day)
+    last_logistics = _logistics.run_day(buildings, _ledger, day, recipe_catalog)
     for district_id in last_logistics.get("districts", {}):
         var district_report: Dictionary = last_logistics["districts"][district_id]
         if float(district_report.get("waiting_for_capacity", 0.0)) > 0.5:
@@ -740,6 +747,16 @@ func get_building_report(building_id: String) -> Dictionary:
         production_status = "No power: needs %d energy per day" % int(float(definition.get("energy_upkeep", 0.0)))
     elif not recipe.is_empty():
         for resource_id in recipe.get("inputs", {}):
+            if _logistics.is_hauled(String(resource_id)):
+                if float(building.get("inventory", {}).get(String(resource_id), 0.0)) > 0.0:
+                    continue
+                if _logistics.inbound_total(building_id, String(resource_id)) > 0.0:
+                    production_status = "Waiting for delivery of " + String(resource_id)
+                elif _ledger.total(buildings, String(resource_id), district) > 0.0:
+                    production_status = "Waiting for delivery of " + String(resource_id)
+                else:
+                    production_status = "No " + String(resource_id) + " in storage"
+                break
             if _ledger.total(buildings, String(resource_id), district) <= 0.0:
                 production_status = "Waiting for " + String(resource_id)
                 break
