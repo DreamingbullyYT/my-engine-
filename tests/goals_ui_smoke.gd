@@ -43,7 +43,7 @@ func _run() -> void:
     texts = _side_texts(screen)
     _check(_has(texts, "Solar storm") and _has(texts, "days left"), "an active event is listed with its remaining days")
 
-    # Underground: facilities need excavated cells.
+    # Underground: the dig tool works like building placement.
     sim.start_new_game(40721)
     sim._events.base_daily_chance = 0.0
     for building in sim.buildings:
@@ -51,24 +51,63 @@ func _run() -> void:
             building["inventory"]["stone"] = 200.0
             building["inventory"]["timber"] = 60.0
             building["inventory"]["metal"] = 60.0
+    screen._show_tab("Underground")
+    texts = _side_texts(screen)
+    _check(_has(texts, "Build an Access Shaft"), "without a shaft the Underground tab asks for one")
+    _check(_buttons_with(screen, "Open the dig tool").is_empty(), "the dig tool is offered only once a shaft exists")
     sim.build_at("access_shaft", World.tile_to_angle(12.0))
     sim.paused = false
     for day_index in range(3):
         sim.advance_day()
     sim.paused = true
-    sim.excavate_underground(12, 1)
     screen._show_tab("Underground")
+    var open_tool := _buttons_with(screen, "Open the dig tool")
+    _check(open_tool.size() == 1, "with a shaft the tab offers the dig tool")
+    open_tool[0].pressed.emit()
+    var view = screen._world_view
+    _check(view.is_digging() and screen._placement_panel.visible and not screen._bottom_panel.visible, "the dig tool replaces the build bar")
+    _check(screen._placement_build.text == "Dig here" and not screen._placement_build.disabled, "the big button digs")
+    _check(view.get_dig_cursor() == Vector2i(12, 1), "the cursor starts on the first cell under the shaft")
+    screen._placement_build.pressed.emit()
+    _check(sim.get_underground_state()["cell_count"] == 1, "pressing the big button digs the cell")
+    _check(view.get_dig_cursor() == Vector2i(12, 2), "the cursor moves to the cell below, so repeated presses dig a shaft down")
+    view.handle_tap_at(view.dig_cell_screen_position(11, 1))
+    _check(view.get_dig_cursor() == Vector2i(11, 1) and sim.get_underground_state()["cell_count"] == 1, "tapping a lit cell only moves the cursor")
+    view.handle_tap_at(view.dig_cell_screen_position(11, 1))
+    _check(sim.get_underground_state()["cell_count"] == 2, "tapping the cursor cell digs it")
+    view.handle_tap_at(view.dig_cell_screen_position(12, 1))
+    _check(view.get_dig_cursor_kind() == "cell" and screen._side_panel.visible, "tapping a dug cell opens its options")
     texts = _side_texts(screen)
-    _check(_has(texts, "Underground facilities") and _has(texts, "Storm Shelter"), "excavated cells reveal the facility list")
-    var build_buttons := _buttons_with(screen, "Build here")
-    _check(not build_buttons.is_empty(), "each facility offers a build button for free cells")
-    build_buttons[0].pressed.emit()
-    _check(sim.get_underground_facilities().size() == 1, "pressing the button builds the facility")
-    texts = _side_texts(screen)
-    _check(_has(texts, "Remove (35% back)"), "a built facility can be removed from the list")
+    _check(_has(texts, "Storm Shelter"), "the cell options list the facilities")
+    var facility_buttons := _buttons_with(screen, "Build here:")
+    var usable: Button = null
+    for button in facility_buttons:
+        if not button.disabled and usable == null:
+            usable = button
+    _check(usable != null, "at least one facility can be built in a dug cell")
+    usable.pressed.emit()
+    _check(sim.get_underground_facilities().size() == 1, "pressing a facility button builds it")
+    _check(_has(_side_texts(screen), "Remove (35% back)"), "a built facility can be removed from the cell options")
     _buttons_with(screen, "Remove (35% back)")[0].pressed.emit()
     _check(sim.get_underground_facilities().is_empty(), "pressing remove takes the facility away")
-    _check(_buttons_with(screen, "Remove (35% back)").is_empty(), "the pressed button does not linger after the tab rebuilds")
+    _check(_buttons_with(screen, "Remove (35% back)").is_empty(), "the pressed button does not linger after the panel rebuilds")
+    view._zoom = 4.0
+    view.set_dig_cursor(12, 2, "dig")
+    for press in range(14):
+        screen._placement_build.pressed.emit()
+    var deep_cursor: Vector2i = view.get_dig_cursor()
+    var cursor_screen: Vector2 = view.dig_cell_screen_position(deep_cursor.x, deep_cursor.y)
+    _check(deep_cursor.y >= 12 and view.get_dig_scroll() > 0.0, "digging down scrolls the view (%.1f)" % view.get_dig_scroll())
+    _check(cursor_screen.y > 0.0 and cursor_screen.y < view.size.y - view._inset_bottom, "the cursor stays above the tool bar when digging deep")
+    var scroll_before: float = view.get_dig_scroll()
+    view._scroll_dig(60.0)
+    _check(view.get_dig_scroll() < scroll_before, "dragging down scrolls back up")
+    var before_cells: int = sim.get_underground_state()["cell_count"]
+    view.handle_tap_at(view.dig_cell_screen_position(30, 2))
+    _check(sim.get_underground_state()["cell_count"] == before_cells, "tapping rock that cannot be reached digs nothing")
+    screen._placement_cancel.pressed.emit()
+    _check(not view.is_digging() and screen._bottom_panel.visible and not screen._placement_panel.visible, "Done returns to the build bar")
+    _check(screen._placement_cancel.text == "Cancel" and screen._placement_build.text == "Build here", "the shared bar gets its building labels back")
 
     # New game with a scenario needs a second press.
     sim.day = 9

@@ -13,6 +13,7 @@ signal citizen_selected(citizen_id: String)
 signal empty_tapped
 signal placement_confirmed(angle: float, building_type: String, elevation: int)
 signal placement_changed(valid: bool)
+signal dig_cell_tapped(sector: int, depth: int)
 signal presentation_context_changed(context: int)
 
 enum PresentationContext { CITY_LOCAL, SPACE_CONTEXT }
@@ -31,6 +32,7 @@ const ZOOM_MIN := 1.3
 const ZOOM_MAX := 4.6
 const ZOOM_START := 3.0
 const GROUND_FRACTION := 0.64
+const GROUND_FRACTION_DIG := 0.34
 const PAN_LIMIT_ARC := (World.MAX_CITY_HALF_WIDTH_TILES + 24.0) * World.TILE_ARC_LENGTH
 const DAY_SECONDS := 75.0
 ## The sim day begins at sunrise; the scenery clock starts at midnight.
@@ -51,6 +53,12 @@ var _inset_bottom := 0.0
 var _placement_type := ""
 var _ghost_angle := NAN
 var _ghost_elevation := 0
+var _dig_mode := false
+var _dig_frontier: Dictionary = {}
+var _dig_deepest := 0
+var _dig_cursor := Vector2i(0, 0)
+var _dig_cursor_kind := "dig"
+var _dig_scroll := 0.0
 var _draw_order: Array[int] = []
 var _placement_validator := Callable()
 var _selected_building := ""
@@ -231,6 +239,131 @@ func _spot_is_valid(building_type: String, angle: float, width: float) -> bool:
     return Placement.can_place(angle, width, float(definition.get("height_tiles", 1)), 0.0, _buildings)
 
 
+# ------------------------------------------------------------------ dig tool
+
+## Dig tool: the ground opens up (more room below the surface), the cells that can be dug are
+## outlined, and a cursor marks the cell the player picked. The view never digs by itself; it
+## only reports taps.
+func begin_dig() -> void:
+    _dig_mode = true
+    _dig_scroll = 0.0
+    _dig_cursor = Vector2i(0, 0)
+    _placement_type = ""
+    _ghost_angle = NAN
+    _selected_building = ""
+    _selected_citizen = ""
+    _zoom = minf(_zoom, 2.6)
+    queue_redraw()
+
+
+func end_dig() -> void:
+    _dig_mode = false
+    _dig_scroll = 0.0
+    _dig_cursor = Vector2i(0, 0)
+    _dig_frontier.clear()
+    queue_redraw()
+
+
+func is_digging() -> bool:
+    return _dig_mode
+
+
+## `cells` are dictionaries with `sector` and `depth` (the diggable frontier).
+func set_dig_frontier(cells: Array) -> void:
+    _dig_frontier.clear()
+    _dig_deepest = 0
+    for cell in cells:
+        if cell is Dictionary:
+            _dig_frontier["%d:%d" % [int(cell.get("sector", 0)), int(cell.get("depth", 0))]] = true
+            _dig_deepest = maxi(_dig_deepest, int(cell.get("depth", 0)))
+    for cell in _underground_cells:
+        _dig_deepest = maxi(_dig_deepest, int(cell.get("depth", 0)))
+    _dig_scroll = clampf(_dig_scroll, 0.0, _dig_scroll_max())
+    queue_redraw()
+
+
+func set_dig_cursor(sector: int, depth: int, kind: String = "dig", reveal: bool = true) -> void:
+    _dig_cursor = Vector2i(sector, depth)
+    _dig_cursor_kind = kind
+    if reveal:
+        show_dig_cell(sector, depth)
+    queue_redraw()
+
+
+func clear_dig_cursor() -> void:
+    _dig_cursor = Vector2i(0, 0)
+    queue_redraw()
+
+
+func get_dig_cursor() -> Vector2i:
+    return _dig_cursor
+
+
+func get_dig_cursor_kind() -> String:
+    return _dig_cursor_kind
+
+
+func get_dig_scroll() -> float:
+    return _dig_scroll
+
+
+## Scrolls the view down or up so the cell is on screen, and pans sideways if it is not.
+func show_dig_cell(sector: int, depth: int) -> void:
+    if not _dig_mode or depth < 1:
+        return
+    var cell := World.TILE_ARC_LENGTH
+    var ground := _ground_y_base()
+    var bottom_limit := size.y - _inset_bottom - 10.0
+    var top_limit := _inset_top + 16.0
+    var cell_top := ground + cell * float(depth - 1) * _zoom - _dig_scroll * _zoom
+    var cell_bottom := ground + cell * float(depth) * _zoom - _dig_scroll * _zoom
+    if cell_bottom > bottom_limit:
+        _dig_scroll += (cell_bottom - bottom_limit) / _zoom
+    elif cell_top < top_limit:
+        _dig_scroll -= (top_limit - cell_top) / _zoom
+    _dig_scroll = clampf(_dig_scroll, 0.0, _dig_scroll_max())
+    var center := float(sector) * cell
+    var half_width := (size.x * 0.5) / _zoom - cell * 2.0
+    if absf(center - _camera_arc) > half_width:
+        _camera_arc = clampf(center, -PAN_LIMIT_ARC, PAN_LIMIT_ARC)
+    queue_redraw()
+
+
+## The cell under a screen position as (sector, depth); depth 0 means "not underground".
+func dig_cell_at_screen(position: Vector2) -> Vector2i:
+    var surface := _screen_to_surface(position)
+    if surface.y >= 0.0:
+        return Vector2i(0, 0)
+    var cell := World.TILE_ARC_LENGTH
+    return Vector2i(roundi(surface.x / cell), int(ceil(-surface.y / cell)))
+
+
+## Where the centre of an underground cell is on screen (used by tests and tutorials).
+func dig_cell_screen_position(sector: int, depth: int) -> Vector2:
+    var origin := _frame_origin()
+    var offset := float(sector) * World.TILE_ARC_LENGTH - _camera_arc
+    var drop := Scenery.surface_drop(offset, World.RADIUS)
+    return Vector2(origin.x + offset * _zoom, origin.y + (drop + (float(depth) - 0.5) * World.TILE_ARC_LENGTH) * _zoom)
+
+
+func _tap_while_digging(surface: Vector2) -> void:
+    if surface.y >= 0.0:
+        return
+    var cell := World.TILE_ARC_LENGTH
+    dig_cell_tapped.emit(roundi(surface.x / cell), int(ceil(-surface.y / cell)))
+
+
+func _dig_scroll_max() -> float:
+    var cell := World.TILE_ARC_LENGTH
+    var room := size.y - _inset_bottom - 10.0 - _ground_y_base()
+    return maxf(0.0, cell * float(_dig_deepest + 1) - room / maxf(_zoom, 0.01))
+
+
+func _scroll_dig(delta_y: float) -> void:
+    _dig_scroll = clampf(_dig_scroll - delta_y / maxf(_zoom, 0.01), 0.0, _dig_scroll_max())
+    queue_redraw()
+
+
 # ------------------------------------------------------------------ camera
 
 func get_presentation_context() -> int:
@@ -330,9 +463,13 @@ func _arc_of(angle: float) -> float:
     return (angle - World.CITY_CENTER_ANGLE) * World.RADIUS
 
 
-func _ground_y() -> float:
+func _ground_y_base() -> float:
     var band := maxf(80.0, size.y - _inset_top - _inset_bottom)
-    return _inset_top + band * GROUND_FRACTION
+    return _inset_top + band * (GROUND_FRACTION_DIG if _dig_mode else GROUND_FRACTION)
+
+
+func _ground_y() -> float:
+    return _ground_y_base() - _dig_scroll * _zoom
 
 
 func _frame_origin() -> Vector2:
@@ -403,6 +540,8 @@ func _gui_input(event: InputEvent) -> void:
             _press_moved = true
         if _press_moved:
             _pan(event.relative.x)
+            if _dig_mode:
+                _scroll_dig(event.relative.y)
         accept_event()
 
 
@@ -444,6 +583,8 @@ func _handle_drag(event: InputEventScreenDrag) -> void:
         _press_moved = true
     if _press_moved:
         _pan(event.relative.x)
+        if _dig_mode:
+            _scroll_dig(event.relative.y)
 
 
 func _begin_press(position: Vector2) -> void:
@@ -478,6 +619,9 @@ func handle_tap_at(position: Vector2) -> void:
 
 func _handle_tap(position: Vector2) -> void:
     var surface := _screen_to_surface(position)
+    if _dig_mode:
+        _tap_while_digging(surface)
+        return
     if is_placing():
         _tap_while_placing(surface)
         return
@@ -676,7 +820,7 @@ func _draw_ghost() -> void:
 
 
 func _draw_underground() -> void:
-    if _underground_cells.is_empty():
+    if _underground_cells.is_empty() and not _dig_mode:
         return
     var origin := _frame_origin()
     var cells: Dictionary = {}
@@ -715,7 +859,36 @@ func _draw_underground() -> void:
             _painter.rect(u + 7.0, top + 6.0, 2.0, 2.0, fleck.darkened(0.2))
         _painter.light(u + 5.0, top + 8.0, 2.0, 2.0, Color(1.0, 0.8, 0.4, 0.55))
         _draw_facility_icon(u, top, String(cell.get("facility", "")))
+    if _dig_mode:
+        _draw_dig_overlay(range_arc)
     _painter.v_drop = 0.0
+
+
+## Outlines the cells that can be dug and marks the picked cell.
+func _draw_dig_overlay(range_arc: Vector2) -> void:
+    var pulse := 0.5 + 0.5 * sin(_time * 5.0)
+    for key in _dig_frontier:
+        var parts: PackedStringArray = String(key).split(":")
+        var sector := int(parts[0])
+        var depth := int(parts[1])
+        var center := float(sector) * World.TILE_ARC_LENGTH
+        if center < range_arc.x - 12.0 or center > range_arc.y + 12.0:
+            continue
+        var u := center - _camera_arc - 6.0
+        _painter.v_drop = Scenery.surface_drop(u + 6.0, World.RADIUS)
+        var top := -float(depth) * World.TILE_ARC_LENGTH
+        _painter.rect(u + 1.0, top + 1.0, 10.0, 10.0, Color(1.0, 0.82, 0.35, 0.10 + 0.06 * pulse))
+        _painter.outline(u + 1.0, top + 1.0, 10.0, 10.0, Color(1.0, 0.82, 0.35, 0.55 + 0.25 * pulse), 1.0)
+        _painter.rect(u + 5.0, top + 3.0, 2.0, 6.0, Color(1.0, 0.82, 0.35, 0.5))
+        _painter.rect(u + 3.0, top + 5.0, 6.0, 2.0, Color(1.0, 0.82, 0.35, 0.5))
+    if _dig_cursor.y >= 1:
+        var cursor_center := float(_dig_cursor.x) * World.TILE_ARC_LENGTH
+        var cursor_u := cursor_center - _camera_arc - 6.0
+        _painter.v_drop = Scenery.surface_drop(cursor_u + 6.0, World.RADIUS)
+        var cursor_top := -float(_dig_cursor.y) * World.TILE_ARC_LENGTH
+        var accent := Color(0.35, 0.95, 0.6) if _dig_cursor_kind == "dig" else Color(0.45, 0.75, 1.0)
+        _painter.rect(cursor_u, cursor_top, 12.0, 12.0, Color(accent.r, accent.g, accent.b, 0.22 + 0.12 * pulse))
+        _painter.outline(cursor_u, cursor_top, 12.0, 12.0, Color(accent.r, accent.g, accent.b, 0.7 + 0.3 * pulse), 2.0)
 
 
 ## Tiny icon inside an excavated cell for the facility built there.

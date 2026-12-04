@@ -35,6 +35,11 @@ var _placement_panel: PanelContainer
 var _placement_title: Label
 var _placement_hint: Label
 var _placement_build: Button
+var _placement_cancel: Button
+var _dig_button: Button
+var _dig_label: Label
+var _dig_active := false
+var _dig_cell_panel := Vector2i(0, 0)
 var _placement_cost: HBoxContainer
 var _menu_panel: PanelContainer
 var _side_panel: PanelContainer
@@ -73,6 +78,7 @@ func _ready() -> void:
     _world_view.empty_tapped.connect(_on_empty_tapped)
     _world_view.placement_confirmed.connect(_on_placement_confirmed)
     _world_view.placement_changed.connect(_on_placement_changed)
+    _world_view.dig_cell_tapped.connect(_on_dig_cell_tapped)
     _world_view.presentation_context_changed.connect(_on_presentation_context_changed)
     _world_view.set_placement_validator(func(building_type: String, angle: float, elevation: int) -> bool:
         return ColonySimulation.can_place_at(building_type, angle, elevation))
@@ -173,6 +179,28 @@ func _create_bottom_bar() -> void:
     _category_button.focus_mode = Control.FOCUS_NONE
     _category_button.pressed.connect(_toggle_category_sheet)
     row.add_child(_category_button)
+    _dig_button = Button.new()
+    ThemeHelper.apply_button(_dig_button)
+    _dig_button.custom_minimum_size = Vector2(92.0, 90.0)
+    _dig_button.focus_mode = Control.FOCUS_NONE
+    _dig_button.pressed.connect(_start_dig)
+    var dig_box := VBoxContainer.new()
+    dig_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    dig_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    dig_box.alignment = BoxContainer.ALIGNMENT_CENTER
+    var dig_icon := PixelIcon.new()
+    dig_icon.kind = "pickaxe"
+    dig_icon.custom_minimum_size = Vector2(40.0, 40.0)
+    dig_icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    dig_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    dig_box.add_child(dig_icon)
+    _dig_label = Label.new()
+    _dig_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    _dig_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    ThemeHelper.apply_label(_dig_label, 14)
+    dig_box.add_child(_dig_label)
+    _dig_button.add_child(dig_box)
+    row.add_child(_dig_button)
     _cards_scroll = SwipeScrollScript.new()
     _cards_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
     _cards_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -191,10 +219,10 @@ func _create_placement_bar() -> void:
     var row := HBoxContainer.new()
     row.add_theme_constant_override("separation", 10)
     _placement_panel.add_child(row)
-    var cancel := _make_button(_t("CANCEL"), _cancel_placement)
-    cancel.custom_minimum_size = Vector2(130.0, 76.0)
-    cancel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-    row.add_child(cancel)
+    _placement_cancel = _make_button(_t("CANCEL"), _cancel_placement)
+    _placement_cancel.custom_minimum_size = Vector2(130.0, 76.0)
+    _placement_cancel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    row.add_child(_placement_cancel)
     var info := VBoxContainer.new()
     info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     info.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -209,7 +237,7 @@ func _create_placement_bar() -> void:
     _placement_hint.autowrap_mode = TextServer.AUTOWRAP_WORD
     ThemeHelper.apply_label(_placement_hint, 14, ThemeHelper.TEXT_DIM)
     info.add_child(_placement_hint)
-    _placement_build = _make_button(_t("BUILD_HERE"), func(): _world_view.confirm_placement(), true)
+    _placement_build = _make_button(_t("BUILD_HERE"), _on_placement_build_pressed, true)
     _placement_build.custom_minimum_size = Vector2(170.0, 76.0)
     _placement_build.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
     row.add_child(_placement_build)
@@ -405,6 +433,11 @@ func _refresh() -> void:
     var underground_state: Dictionary = ColonySimulation.get_underground_state()
     _world_view.set_world(ColonySimulation.buildings, ColonySimulation.citizens, ColonySimulation.building_catalog, ColonySimulation.day_fraction, underground_state.get("cells", []))
     _refresh_top()
+    if _dig_active:
+        _dig_sync()
+        if _dig_cell_panel.y >= 1 and _side_panel.visible:
+            _show_dig_cell_panel(_dig_cell_panel)
+        return
     if _active_tab == "Build" and not _world_view.is_placing():
         _refresh_build_cards()
     elif _side_panel.visible and _selected_building_id.is_empty() and _selected_citizen_id.is_empty():
@@ -435,6 +468,7 @@ func _refresh_top() -> void:
 func _refresh_build_cards() -> void:
     if not is_instance_valid(_cards_content):
         return
+    _dig_label.text = _t("DIG")
     var kept_scroll: int = _cards_scroll.scroll_horizontal
     for child in _cards_content.get_children():
         _cards_content.remove_child(child)
@@ -513,6 +547,9 @@ func _toggle_category_sheet() -> void:
 # ------------------------------------------------------------------ placement
 
 func _start_placement(building_type: String) -> void:
+    _leave_dig_tool()
+    _placement_build.text = _t("BUILD_HERE")
+    _placement_cancel.text = _t("CANCEL")
     _selected_building_id = ""
     _selected_citizen_id = ""
     _menu_panel.visible = false
@@ -575,6 +612,9 @@ func _on_placement_changed(valid: bool) -> void:
 
 
 func _cancel_placement() -> void:
+    if _dig_active:
+        _end_dig()
+        return
     _world_view.cancel_placement()
     _placement_panel.visible = false
     _bottom_panel.visible = _city_ui_active
@@ -625,6 +665,7 @@ func _on_empty_tapped() -> void:
 
 
 func _close_side() -> void:
+    _dig_cell_panel = Vector2i(0, 0)
     _selected_building_id = ""
     _selected_citizen_id = ""
     _demolish_armed = false
@@ -782,6 +823,7 @@ func _activity_text(activity: String) -> String:
 # ------------------------------------------------------------------ tabs
 
 func _show_tab(tab: String) -> void:
+    _end_dig()
     _active_tab = tab
     _selected_building_id = ""
     _selected_citizen_id = ""
@@ -816,7 +858,6 @@ func _show_underground_tab() -> void:
     var state: Dictionary = ColonySimulation.get_underground_state()
     var entrances: Array = state.get("entrances", [])
     var cells: Array = state.get("cells", [])
-    var frontier: Array = state.get("frontier", [])
     _add_text("%d %s · %d %s" % [cells.size(), _t("EXCAVATED_PASSAGES").to_lower(), entrances.size(), _t("ACCESS_SHAFTS").to_lower()])
     _add_text(_t("TUNNEL_NOTE"))
     if entrances.is_empty():
@@ -828,22 +869,13 @@ func _show_underground_tab() -> void:
                 _start_placement("access_shaft")
             , true)
     else:
-        _add_heading(_t("ACCESS_SHAFTS"))
+        _add_button(_t("DIG_OPEN"), func(): _start_dig(), true)
+        _add_text(_t("DIG_HOWTO"))
         for entrance_variant in entrances:
             var entrance: Dictionary = entrance_variant
             _add_button("%s · #%d" % [_t("FOCUS"), int(entrance.get("sector", 0))], func():
                 _world_view.focus_arc(float(int(entrance.get("sector", 0))) * 12.0)
             )
-    _add_heading(_t("CONNECTED_EXCAVATION"))
-    if frontier.is_empty():
-        _add_text(_t("NO_FRONTIER"))
-    else:
-        for option_variant in frontier:
-            var option: Dictionary = option_variant
-            var sector_value := int(option.get("sector", 0))
-            var depth_value := int(option.get("depth", 1))
-            _add_button("%s #%d · %s %d" % [_t("DIG"), sector_value, _t("DEPTH"), depth_value],
-                Callable(self, "_on_excavate_pressed").bind(sector_value, depth_value))
     _show_facilities_section(cells)
 
 
@@ -851,55 +883,261 @@ func _show_facilities_section(cells: Array) -> void:
     var catalog: Dictionary = ColonySimulation.get_underground_facility_catalog()
     if cells.is_empty() or catalog.is_empty():
         return
+    var placed_list: Array = ColonySimulation.get_underground_facilities()
+    if placed_list.is_empty():
+        return
     _add_heading(_t("FACILITIES"))
-    for facility_variant in ColonySimulation.get_underground_facilities():
+    for facility_variant in placed_list:
         var facility: Dictionary = facility_variant
         var placed: Dictionary = catalog.get(String(facility.get("type", "")), {})
         var sector_value := int(facility.get("sector", 0))
         var depth_value := int(facility.get("depth", 1))
         _add_button("%s · #%d · %s %d · %s" % [String(placed.get("label", facility.get("type", ""))), sector_value, _t("DEPTH"), depth_value, _t("REMOVE_REFUND")],
             Callable(self, "_on_facility_removed").bind(sector_value, depth_value))
-    var open_cells: Array = []
-    for cell_variant in cells:
-        if String(cell_variant.get("facility", "")).is_empty():
-            open_cells.append(cell_variant)
-    open_cells.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-        if int(a.get("depth", 0)) == int(b.get("depth", 0)):
-            return int(a.get("sector", 0)) < int(b.get("sector", 0))
-        return int(a.get("depth", 0)) < int(b.get("depth", 0)))
+
+
+# ------------------------------------------------------------------ dig tool
+
+## The dig tool works like building placement: pick the tool, tap a lit cell, press the big
+## button. Tapping a cell that is already dug opens its facility options.
+func _start_dig() -> void:
+    if _dig_active:
+        return
+    if _world_view.is_placing():
+        _world_view.cancel_placement()
+    _selected_building_id = ""
+    _selected_citizen_id = ""
+    _menu_panel.visible = false
+    _category_sheet.visible = false
+    _side_panel.visible = false
+    _world_view.set_selection()
+    _dig_active = true
+    _dig_cell_panel = Vector2i(0, 0)
+    _world_view.begin_dig()
+    _bottom_panel.visible = false
+    _placement_panel.visible = _city_ui_active
+    _placement_title.text = _t("DIG")
+    for child in _placement_cost.get_children():
+        child.free()
+    _placement_cancel.text = _t("DIG_DONE")
+    _dig_sync()
+
+
+func _end_dig() -> void:
+    if not _dig_active:
+        return
+    _dig_active = false
+    _dig_cell_panel = Vector2i(0, 0)
+    _world_view.end_dig()
+    _placement_cancel.text = _t("CANCEL")
+    _placement_build.text = _t("BUILD_HERE")
+    _placement_build.disabled = false
+    _placement_panel.visible = false
+    _side_panel.visible = false
+    _bottom_panel.visible = _city_ui_active
+    _refresh_build_cards()
+
+
+## Leaves the dig tool without touching the panels a new placement is about to set up.
+func _leave_dig_tool() -> void:
+    if not _dig_active:
+        return
+    _dig_active = false
+    _dig_cell_panel = Vector2i(0, 0)
+    _world_view.end_dig()
+
+
+func _on_placement_build_pressed() -> void:
+    if _dig_active:
+        _dig_primary_action()
+    else:
+        _world_view.confirm_placement()
+
+
+func _dig_cell_kind(state: Dictionary, cell: Vector2i) -> String:
+    if cell.y < 1:
+        return "none"
+    for option_variant in state.get("frontier", []):
+        var option: Dictionary = option_variant
+        if int(option.get("sector", 0)) == cell.x and int(option.get("depth", 0)) == cell.y:
+            return "dig"
+    for cell_variant in state.get("cells", []):
+        var existing: Dictionary = cell_variant
+        if int(existing.get("sector", 0)) == cell.x and int(existing.get("depth", 0)) == cell.y:
+            return "cell"
+    return "none"
+
+
+## Nearest diggable cell to `from` (a cell straight below is preferred); with no cursor the
+## cell closest to the camera, shallowest first.
+func _pick_dig_cursor(frontier: Array, from: Vector2i) -> Vector2i:
+    var anchor_sector := from.x
+    var anchor_depth := from.y
+    if from.y < 1:
+        anchor_sector = int(roundf(_world_view.get_camera_arc() / 12.0))
+        anchor_depth = 1
+    var best := Vector2i(0, 0)
+    var best_score := INF
+    for option_variant in frontier:
+        var option: Dictionary = option_variant
+        var sector := int(option.get("sector", 0))
+        var depth := int(option.get("depth", 0))
+        var score := float(absi(sector - anchor_sector) + absi(depth - anchor_depth))
+        if from.y >= 1 and sector == from.x and depth == from.y + 1:
+            score = 0.5
+        score += float(depth) * 0.001
+        if score < best_score:
+            best_score = score
+            best = Vector2i(sector, depth)
+    return best
+
+
+## Brings the tool bar and the cell outlines in line with the colony.
+func _dig_sync() -> void:
+    if not _dig_active:
+        return
+    var state: Dictionary = ColonySimulation.get_underground_state()
+    var frontier: Array = state.get("frontier", [])
+    _world_view.set_dig_frontier(frontier)
+    _placement_title.text = _t("DIG")
+    if (state.get("entrances", []) as Array).is_empty():
+        _world_view.clear_dig_cursor()
+        _placement_build.text = _t("PLACE_SHAFT")
+        _placement_build.disabled = not ColonySimulation.can_build("access_shaft")
+        _placement_hint.text = _t("SHAFT_FIRST")
+        _placement_hint.add_theme_color_override("font_color", ThemeHelper.WARN)
+        return
+    var cursor: Vector2i = _world_view.get_dig_cursor()
+    var kind := _dig_cell_kind(state, cursor)
+    if kind == "none":
+        var pick := _pick_dig_cursor(frontier, Vector2i(0, 0))
+        if pick.y >= 1:
+            _world_view.set_dig_cursor(pick.x, pick.y, "dig")
+            cursor = pick
+            kind = "dig"
+        else:
+            _world_view.clear_dig_cursor()
+    elif kind != _world_view.get_dig_cursor_kind():
+        _world_view.set_dig_cursor(cursor.x, cursor.y, kind, false)
+    match kind:
+        "dig":
+            _placement_build.text = _t("DIG_HERE")
+            _placement_build.disabled = false
+            _placement_hint.text = "%s #%d · %s %d. %s" % [_t("CELL"), cursor.x, _t("DEPTH"), cursor.y, _t("DIG_HINT")]
+            _placement_hint.add_theme_color_override("font_color", ThemeHelper.GOOD)
+        "cell":
+            _placement_build.text = _t("CELL_OPTIONS")
+            _placement_build.disabled = false
+            _placement_hint.text = "%s #%d · %s %d" % [_t("CELL"), cursor.x, _t("DEPTH"), cursor.y]
+            _placement_hint.add_theme_color_override("font_color", ThemeHelper.TEXT_DIM)
+        _:
+            _placement_build.text = _t("DIG_HERE")
+            _placement_build.disabled = true
+            _placement_hint.text = _t("NO_FRONTIER")
+            _placement_hint.add_theme_color_override("font_color", ThemeHelper.WARN)
+
+
+func _dig_primary_action() -> void:
+    var state: Dictionary = ColonySimulation.get_underground_state()
+    if (state.get("entrances", []) as Array).is_empty():
+        _end_dig()
+        _category = "infrastructure"
+        _start_placement("access_shaft")
+        return
+    var cursor: Vector2i = _world_view.get_dig_cursor()
+    match _dig_cell_kind(state, cursor):
+        "dig": _dig_confirm()
+        "cell": _show_dig_cell_panel(cursor)
+
+
+func _on_dig_cell_tapped(sector: int, depth: int) -> void:
+    var state: Dictionary = ColonySimulation.get_underground_state()
+    var cell := Vector2i(sector, depth)
+    match _dig_cell_kind(state, cell):
+        "dig":
+            if _world_view.get_dig_cursor() == cell and _world_view.get_dig_cursor_kind() == "dig":
+                _dig_confirm()
+                return
+            _world_view.set_dig_cursor(sector, depth, "dig", false)
+            if _dig_cell_panel.y >= 1:
+                _dig_cell_panel = Vector2i(0, 0)
+                _side_panel.visible = false
+        "cell":
+            _world_view.set_dig_cursor(sector, depth, "cell", false)
+            _show_dig_cell_panel(cell)
+        _:
+            if (state.get("entrances", []) as Array).is_empty():
+                _show_toast(_t("SHAFT_FIRST"))
+            else:
+                _show_toast(_t("DIG_UNREACHABLE"))
+    _dig_sync()
+
+
+func _dig_confirm() -> void:
+    var cursor: Vector2i = _world_view.get_dig_cursor()
+    if cursor.y < 1:
+        return
+    if ColonySimulation.excavate_underground(cursor.x, cursor.y):
+        var state: Dictionary = ColonySimulation.get_underground_state()
+        var next := _pick_dig_cursor(state.get("frontier", []), cursor)
+        if next.y >= 1:
+            _world_view.set_dig_cursor(next.x, next.y, "dig")
+        _dig_sync()
+    else:
+        _show_toast(ColonySimulation.message)
+
+
+## Facility options for one dug cell, in the side panel.
+func _show_dig_cell_panel(cell: Vector2i) -> void:
+    var info: Dictionary = ColonySimulation.inspect_underground_cell(cell.x, cell.y)
+    if info.is_empty():
+        _dig_cell_panel = Vector2i(0, 0)
+        _side_panel.visible = false
+        return
+    _dig_cell_panel = cell
+    _open_side("%s #%d · %s %d" % [_t("CELL"), cell.x, _t("DEPTH"), cell.y])
+    var deposit_resource := String(info.get("deposit_resource", ""))
+    var deposit_left := float(info.get("deposit_remaining", 0.0))
+    if not deposit_resource.is_empty() and deposit_left > 0.0:
+        _add_text("%s: %s %d" % [_t("DEPOSIT"), _resource_short(deposit_resource), int(deposit_left)])
+    var catalog: Dictionary = ColonySimulation.get_underground_facility_catalog()
+    for facility_variant in ColonySimulation.get_underground_facilities():
+        var facility: Dictionary = facility_variant
+        if int(facility.get("sector", 0)) == cell.x and int(facility.get("depth", 0)) == cell.y:
+            var placed: Dictionary = catalog.get(String(facility.get("type", "")), {})
+            _add_heading(String(placed.get("label", facility.get("type", ""))))
+            _add_text(String(placed.get("summary", "")))
+            _add_button(_t("REMOVE_REFUND"), Callable(self, "_on_facility_removed").bind(cell.x, cell.y))
+            return
     for type_id in catalog:
         var definition: Dictionary = catalog[type_id]
-        _add_text("%s — %s (%s)" % [String(definition.get("label", type_id)), String(definition.get("summary", "")), _cost_text(definition.get("cost", {}))])
-        var shown := 0
-        for cell_variant in open_cells:
-            if shown >= 3:
-                break
-            if int(cell_variant.get("depth", 0)) < int(definition.get("min_depth", 1)):
-                continue
-            shown += 1
-            _add_button("%s · #%d · %s %d" % [_t("BUILD_HERE"), int(cell_variant.get("sector", 0)), _t("DEPTH"), int(cell_variant.get("depth", 1))],
-                Callable(self, "_on_facility_pressed").bind(String(type_id), int(cell_variant.get("sector", 0)), int(cell_variant.get("depth", 1))))
+        _add_heading(String(definition.get("label", type_id)))
+        _add_text("%s (%s)" % [String(definition.get("summary", "")), _cost_text(definition.get("cost", {}))])
+        _add_button("%s: %s" % [_t("BUILD_HERE"), String(definition.get("label", type_id))],
+            Callable(self, "_on_facility_pressed").bind(String(type_id), cell.x, cell.y))
+        var button: Button = _side_content.get_child(_side_content.get_child_count() - 1)
+        button.disabled = not ColonySimulation.can_build_underground_facility(String(type_id), cell.x, cell.y)
 
 
 func _on_facility_pressed(facility_type: String, sector: int, depth: int) -> void:
     if ColonySimulation.build_underground_facility(facility_type, sector, depth):
-        _show_tab("Underground")
+        _after_facility_change(sector, depth)
     else:
         _show_toast(ColonySimulation.message)
 
 
 func _on_facility_removed(sector: int, depth: int) -> void:
     if ColonySimulation.remove_underground_facility(sector, depth):
-        _show_tab("Underground")
+        _after_facility_change(sector, depth)
     else:
         _show_toast(ColonySimulation.message)
 
 
-func _on_excavate_pressed(sector: int, depth: int) -> void:
-    if ColonySimulation.excavate_underground(sector, depth):
-        _show_tab("Underground")
+func _after_facility_change(sector: int, depth: int) -> void:
+    if _dig_active:
+        _show_dig_cell_panel(Vector2i(sector, depth))
     else:
-        _show_toast(ColonySimulation.message)
+        _show_tab("Underground")
 
 
 func _show_goals_tab() -> void:
@@ -1269,7 +1507,7 @@ func _make_button(value: String, callback: Callable, primary: bool = false) -> B
 
 func _on_presentation_context_changed(context: int) -> void:
     _city_ui_active = context == WorldViewScript.PresentationContext.CITY_LOCAL
-    var placing: bool = _world_view.is_placing()
+    var placing: bool = _world_view.is_placing() or _dig_active
     _top_panel.visible = _city_ui_active
     _bottom_panel.visible = _city_ui_active and not placing
     _placement_panel.visible = _city_ui_active and placing
@@ -1335,7 +1573,7 @@ func _t(key: String) -> String:
         "WORKERS":["Lucrători","Workers"],"CONDITION":["Stare","Condition"],"UPGRADE":["Îmbunătățire","Upgrade"],"CONSTRUCTION":["Zile de construcție","Construction days"],"INPUTS":["Intrări","Inputs"],"OUTPUTS":["Ieșiri","Outputs"],"LOCAL_STOCK":["Stoc local","Local stock"],"LOCAL_DEPOSIT":["Zăcământ local rămas","Local deposit left"],"UNDERGROUND_LINK":["Legătură subterană","Underground link"],"OPEN":["Deschisă","Open"],"UNDER_CONSTRUCTION":["În construcție","Under construction"],
         "CANCEL_BUILD":["Anulează construcția","Cancel construction"],"UPGRADE_BUILDING":["Îmbunătățește","Upgrade building"],"REPAIR_BUILDING":["Repară","Repair building"],"CONFIRM_DEMOLISH":["Confirmă demolarea","Confirm demolition"],"DEMOLISH":["Demolare","Demolish"],
         "AGE":["Vârstă","Age"],"NOW":["Acum","Now"],"HOME":["Locuință","Home"],"WORKPLACE":["Loc de muncă","Workplace"],"HEALTH":["Sănătate","Health"],"HAPPINESS":["Fericire","Happiness"],"NEEDS":["Nevoi","Needs"],"HAPPINESS_FACTORS":["Factori fericire","Happiness factors"],"ASSIGN_JOB":["Alocă un loc de muncă","Assign a job"],
-        "ACCESS_SHAFTS":["Puțuri de acces","Access shafts"],"EXCAVATED_PASSAGES":["Tuneluri excavate","Excavated passages"],"CONNECTED_EXCAVATION":["Extindere conectată","Connected excavation"],"TUNNEL_NOTE":["Tunelurile sunt stabile: săpatul este uniform, fără grinzi sau prăbușiri.","Passages are stable: digging is uniform, with no supports or collapses."],"SHAFT_FIRST":["Construiește un Puț de acces pentru prima intrare subterană.","Build an Access Shaft to open the first underground entrance."],"PLACE_SHAFT":["Amplasează puț de acces","Place Access Shaft"],"FOCUS":["Mergi la puț","Go to shaft"],"NO_FRONTIER":["Nicio zonă de săpat accesibilă.","No accessible excavation frontier."],"DIG":["Sapă","Dig"],"DEPTH":["adâncime","depth"],
+        "ACCESS_SHAFTS":["Puțuri de acces","Access shafts"],"EXCAVATED_PASSAGES":["Tuneluri excavate","Excavated passages"],"CONNECTED_EXCAVATION":["Extindere conectată","Connected excavation"],"TUNNEL_NOTE":["Tunelurile sunt stabile: săpatul este uniform, fără grinzi sau prăbușiri.","Passages are stable: digging is uniform, with no supports or collapses."],"SHAFT_FIRST":["Construiește un Puț de acces pentru prima intrare subterană.","Build an Access Shaft to open the first underground entrance."],"PLACE_SHAFT":["Amplasează puț de acces","Place Access Shaft"],"FOCUS":["Mergi la puț","Go to shaft"],"NO_FRONTIER":["Nicio zonă de săpat accesibilă.","No accessible excavation frontier."],"DIG":["Sapă","Dig"],"DEPTH":["adâncime","depth"],"DIG_HERE":["Sapă aici","Dig here"],"DIG_DONE":["Gata","Done"],"DIG_OPEN":["Deschide unealta de săpat","Open the dig tool"],"DIG_HINT":["Atinge o celulă luminată, apoi Sapă.","Tap a lit cell, then press Dig."],"DIG_HOWTO":["Trage ca să derulezi în jos. Atinge o celulă săpată ca să construiești o facilitate.","Drag to scroll down. Tap a dug cell to build a facility."],"DIG_UNREACHABLE":["Sapă lângă o celulă deja deschisă.","Dig next to a cell that is already open."],"CELL":["Celula","Cell"],"CELL_OPTIONS":["Opțiuni","Options"],"DEPOSIT":["Zăcământ","Deposit"],
         "SEARCH_RESIDENTS":["Caută locuitori","Search residents"],"ACTIVE_RESEARCH":["Cercetare activă","Active research"],"SELECT_RESEARCH":["Alege o ramură de cercetare.","Select a research branch."],"NO_RESEARCH":["Nicio cercetare disponibilă.","No research available."],
         "MAYOR":["Primar","Mayor"],"DELEGATION":["Nivel delegare","Delegation level"],"FACTIONS":["Grupuri de interes","Interest groups"],"PROPOSE_EVENT":["Propune un eveniment","Propose an event"],
         "HOUSING":["Locuire","Housing"],"EMPLOYMENT":["Ocupare","Employment"],"AVERAGE_HAPPINESS":["Fericire medie","Average happiness"],"SEVEN_DAY_FORECAST":["Prognoză 7 zile","Seven-day forecast"],"IN_7_DAYS":["în 7 zile","in 7 days"],"BOTTLENECKS":["Blocaje","Bottlenecks"],"NO_ACTIVE_BOTTLENECKS":["Nu sunt blocaje active.","No active bottlenecks."],

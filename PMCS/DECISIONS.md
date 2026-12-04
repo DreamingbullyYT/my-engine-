@@ -389,3 +389,12 @@ Status: ACCEPTED — 2026-12-02 (cerere explicită: „Repară" problema orașul
 - Surplusul de energie al unui generator, când rețeaua e plină, se pierde fără avertisment și nu blochează producția. Taxele care nu mai încap în seiful de credite se pierd, cu avertisment „Credit vault is full". Comerciantul vinde doar cât încape în seiful de credite.
 - Cardul de capacitate al depozitului (vault subteran, demolare, evacuare) numără doar marfa fizică. Salvările vechi se încarcă neschimbat; un stoc peste limită nu se șterge, doar se consumă (testat).
 - Limite recunoscute: mâncarea și apa pot umple depozitul și bloca materialele (jucătorul trebuie să construiască depozite; nu există încă plafon pe resursă); un oraș fără servicii nu are clinică, deci rezidenții se îmbolnăvesc în jur de ziua 40–60 (e proiectat așa, nu o defecțiune); limitele nu au fost jucate pe telefon. City Completion Gate rămâne DESCHIS; spațiul rămâne amânat (D-024).
+
+## D-034 — Săpatul devine o unealtă, ca plasarea clădirilor
+Status: ACCEPTED — 2026-12-04 (cerere explicită a utilizatorului după ce a jucat: panoul de săpat e prea complicat).
+- Regulile subterane NU se schimbă (D-017–D-019: intrare prin puț de acces, celule conectate, instant și gratuit, facilități D-0xx). Se schimbă doar interacțiunea.
+- Butonul „Sapă" din bara de jos deschide unealta: celulele care se pot săpa sunt conturate, un cursor marchează celula aleasă, butonul mare „Sapă aici" sapă, iar cursorul sare automat la celula de dedesubt (apăsări repetate sapă un puț în jos). A atinge o celulă luminată mută cursorul; a o atinge din nou o sapă. Tragerea pe verticală derulează în jos; terenul se deschide mai mult sub suprafață cât timp unealta e activă.
+- A atinge o celulă deja săpată deschide opțiunile ei în panoul lateral (zăcământ, construiește facilitate, elimină). Fila „Subteran" din meniu devine un rezumat cu butonul „Deschide unealta de săpat"; lista de 48 de butoane „Sapă #sector adâncime" și lista „Construiește aici" au dispărut.
+- Fără puț de acces, unealta arată „Construiește un puț" și butonul mare pornește plasarea puțului.
+- Limite recunoscute: săpatul rămâne gratuit și instant (nu a fost schimbat); nu există selecție pe zonă (tragere pentru mai multe celule); nu a fost încercat pe telefon. City Completion Gate rămâne DESCHIS; spațiul rămâne amânat (D-024).
+

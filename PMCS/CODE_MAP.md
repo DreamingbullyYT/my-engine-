@@ -503,3 +503,6 @@ The sections above refer to the pre-reset tree and are historical. The source pa
 
 - Network resources (2026-12-02; CI verified in run 46821426329): `colony/data/resources.json` (`stock_cap`, `stock_cap_per_storage`); `colony/resource_ledger.gd` (`configure`, `is_network`, `physical_used`, `network_cap`, `network_room`, network-aware `deposit`); `colony/logistics_system.gd` (`_crates`, `_room`); `colony/production_system.gd` (network overflow is wasted silently); `colony/colony_simulation.gd` (`_ledger.configure`, `_apply_trade`, `_storage_used`, credit-vault warning).
 - `tests/balance_smoke.gd`: added to `.github/workflows/android-city.yml`.
+
+- Dig tool (2026-12-04; local tests only, CI pending): `rendering/world_view.gd` (dig mode, cursor, vertical scroll, frontier overlay); `ui/screens/game_screen.gd` (`_start_dig`, `_dig_sync`, `_dig_confirm`, `_show_dig_cell_panel`, simplified Underground tab); `ui/widgets/pixel_icon.gd` (pickaxe); `tests/goals_ui_smoke.gd` (dig tool flow).
+
